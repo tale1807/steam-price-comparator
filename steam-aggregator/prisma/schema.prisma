@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Game {
+  id                String   @id @default(uuid())
+  steamAppId        Int      @unique
+  title             String
+  slug              String   @unique
+  headerImage       String?
+  description       String?
+  releaseDate       DateTime?
+  developer         String?
+  publisher         String?
+
+  isAvailableInRu   Boolean  @default(true)
+  steamPriceRu      Float?
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  offers            Offer[]
+  priceHistory      PriceHistory[]
+}
+
+model Store {
+  id                String   @id @default(uuid())
+  name              String   @unique
+  url               String
+  logoUrl           String?
+  affiliateParam    String?
+  isActive          Boolean  @default(true)
+
+  offers            Offer[]
+}
+
+model Offer {
+  id                String   @id @default(uuid())
+  gameId            String
+  storeId           String
+
+  url               String   @unique
+  currentPrice      Float
+  originalPrice     Float?
+  discountPercent   Int?
+
+  region            String   @default("RU") // e.g. "GLOBAL", "RU", "CIS"
+  type              String   @default("KEY") // e.g. "KEY", "GIFT"
+
+  isAvailable       Boolean  @default(true)
+  lastVerifiedAt    DateTime @default(now())
+
+  game              Game     @relation(fields: [gameId], references: [id])
+  store             Store    @relation(fields: [storeId], references: [id])
+}
+
+model PriceHistory {
+  id                String   @id @default(uuid())
+  gameId            String
+  storeId           String?
+
+  price             Float
+  recordedAt        DateTime @default(now())
+
+  game              Game     @relation(fields: [gameId], references: [id])
+
+  @@index([gameId, recordedAt])
+}
