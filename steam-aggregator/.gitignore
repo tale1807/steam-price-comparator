@@ -39,3 +39,5 @@ next-env.d.ts
 *.db
 *.sqlite
 *.sqlite-journal
+dev.db
+npm_output.log
