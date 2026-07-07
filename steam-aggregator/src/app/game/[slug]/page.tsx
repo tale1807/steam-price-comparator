@@ -46,7 +46,7 @@ export default async function GamePage({ params }: { params: { slug: string } })
       <div className="flex flex-col md:flex-row gap-8 items-start">
         <div className="w-full md:w-1/3 aspect-[16/9] bg-muted rounded-lg flex items-center justify-center text-muted-foreground border">
            {game.headerImage ? (
-             <img src={game.headerImage} alt={game.title} className="w-full h-full object-cover rounded-lg" />
+             <img src={game.headerImage || ""} alt={game.title} className="w-full h-full object-cover rounded-lg" />
            ) : (
              "No Image Available"
            )}
