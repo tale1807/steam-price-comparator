@@ -97,12 +97,41 @@ Open your browser and navigate to http://localhost:3000
 
 ---
 
+## Regions
+
+The app is region-aware. A visitor's country determines which reseller stores are
+shown and which Steam storefront the official price comes from.
+
+Detection order (`src/lib/region.ts`):
+
+1. A manual override cookie set by the **region switcher** in the header.
+2. The hosting/CDN geo header — `x-vercel-ip-country` or `cf-ipcountry` —
+   populated automatically in production behind Vercel or Cloudflare. There is
+   no such header locally, so use the switcher to test.
+3. The configured default (`RU`).
+
+Regions are configured in **`src/config/regions.json`** — a plain data file. Each
+entry maps a country to its display label/flag, the Steam storefront code
+(`steamCc`), and the list of `Store.name` values to surface. Add a country by
+adding its ISO-3166 alpha-2 code:
+
+```json
+"PL": { "label": "Poland", "flag": "🇵🇱", "steamCc": "pl", "stores": ["Plati.market"] }
+```
+
+Countries with an empty `stores` array show the official Steam price for that
+region but no reseller comparison.
+
+---
+
 ## Project Structure
 
 *   `prisma/schema.prisma`: Contains the database schema models (Game, Store, Offer, PriceHistory).
 *   `src/app/page.tsx`: The homepage displaying the search bar and Hot Deals.
 *   `src/app/game/[slug]/page.tsx`: The game details page showing the price comparison table.
 *   `src/app/api/`: Contains backend API routes (e.g., `/api/search`).
+*   `src/config/regions.json`: Per-country store + Steam storefront configuration.
+*   `src/lib/region.ts`: Resolves the visitor's region from header/cookie/default.
 *   `src/lib/scraping/`: Contains the skeletal structure for the web scrapers (Playwright integration).
 *   `src/scripts/`: Contains the database seeding scripts.
 

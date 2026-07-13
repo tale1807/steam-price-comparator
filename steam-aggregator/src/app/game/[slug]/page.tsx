@@ -4,6 +4,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
+import { getRegion } from "@/lib/region";
+import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import Link from "next/link";
 import { Metadata } from "next";
 
@@ -105,7 +107,13 @@ export default async function GamePage({ params }: { params: { slug: string } })
     notFound();
   }
 
-  const offersByType = (type: string) => game.offers.filter((o) => o.type === type) as OfferWithStore[];
+  const region = getRegion();
+  const steam = await fetchSteamRegionalPrice(game.steamAppId, region.steamCc);
+
+  // Only show resellers configured for the visitor's region.
+  const allowedStores = new Set(region.stores);
+  const visibleOffers = game.offers.filter((o) => allowedStores.has(o.store.name)) as OfferWithStore[];
+  const offersByType = (type: string) => visibleOffers.filter((o) => o.type === type);
 
   return (
     <div className="space-y-8">
@@ -128,10 +136,10 @@ export default async function GamePage({ params }: { params: { slug: string } })
         <div className="space-y-4 flex-1">
           <h1 className="text-4xl font-extrabold tracking-tight">{game.title}</h1>
           <div className="flex gap-2 flex-wrap">
-            {game.isAvailableInRu ? (
-              <Badge variant="default" className="bg-green-600">Available on Steam RU</Badge>
+            {steam.available ? (
+              <Badge variant="default" className="bg-green-600">Available on Steam {region.code}</Badge>
             ) : (
-              <Badge variant="destructive">Not sold on Steam RU</Badge>
+              <Badge variant="destructive">Not sold on Steam {region.code}</Badge>
             )}
             <Badge variant="outline">App ID: {game.steamAppId}</Badge>
           </div>
@@ -139,12 +147,12 @@ export default async function GamePage({ params }: { params: { slug: string } })
             {game.description || "No description provided."}
           </p>
 
-          {game.isAvailableInRu && (
+          {steam.available && (
             <div className="flex items-center justify-between rounded-md border bg-muted/30 p-3">
               <div>
-                <div className="font-medium">Official Steam Store (RU)</div>
+                <div className="font-medium">Official Steam Store ({region.flag} {region.code})</div>
                 <div className="text-sm text-muted-foreground">
-                  {game.steamPriceRu ? `${game.steamPriceRu} ₽` : "Free / price N/A"}
+                  {steam.isFree ? "Free" : steam.formatted ?? "Price N/A"}
                 </div>
               </div>
               <Button asChild variant="outline" size="sm">
@@ -158,10 +166,22 @@ export default async function GamePage({ params }: { params: { slug: string } })
       </div>
 
       <div className="space-y-8">
-        <h2 className="text-2xl font-semibold tracking-tight">Best Deals & Price Comparison</h2>
-        {SECTIONS.map((s) => (
-          <OfferSection key={s.type} label={s.label} blurb={s.blurb} offers={offersByType(s.type)} />
-        ))}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-2xl font-semibold tracking-tight">Best Deals & Price Comparison</h2>
+          <span className="text-sm text-muted-foreground">
+            Showing stores for {region.flag} {region.label}
+          </span>
+        </div>
+        {region.stores.length === 0 ? (
+          <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
+            No partner stores are configured for {region.flag} {region.label} yet.
+            {" "}Switch region in the header to compare reseller prices.
+          </div>
+        ) : (
+          SECTIONS.map((s) => (
+            <OfferSection key={s.type} label={s.label} blurb={s.blurb} offers={offersByType(s.type)} />
+          ))
+        )}
       </div>
     </div>
   );
