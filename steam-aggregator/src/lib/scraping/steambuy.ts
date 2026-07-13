@@ -1,4 +1,5 @@
 import { launchScraper, closeScraper } from './scraper';
+import { isRelevant, isSteamListing } from './relevance';
 
 interface ScrapedOffer {
   url: string;
@@ -35,8 +36,9 @@ export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[
 
         const titleLower = item.title.toLowerCase();
 
-        // Relevance check
-        if (!titleLower.includes(searchQuery.toLowerCase().split(' ')[0])) continue;
+        // Relevance: right game, Steam PC, not DLC/currency/wrong sequel.
+        if (!isSteamListing(item.title)) continue;
+        if (!isRelevant(item.title, searchQuery)) continue;
 
         let currentPrice = 0;
         let originalPrice = undefined;

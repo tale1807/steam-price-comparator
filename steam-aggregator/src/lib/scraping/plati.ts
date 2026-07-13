@@ -1,4 +1,5 @@
 import { launchScraper, closeScraper } from './scraper';
+import { isRelevant, isSteamListing } from './relevance';
 
 interface ScrapedOffer {
   url: string;
@@ -10,21 +11,8 @@ interface ScrapedOffer {
   type: string;
 }
 
-// Markers that mean the listing is NOT a Steam PC product. Plati mixes console
-// and other-launcher keys into the same search results, which is how a "Buy"
-// link could land on a PS5/Xbox/GOG page instead of a Steam one.
-const NON_STEAM_MARKERS = [
-  'xbox', 'ps3', 'ps4', 'ps5', 'playstation', 'psn', 'ps4/ps5', 'ps4|ps5',
-  'gog', 'epic games', 'epic key', 'origin', 'uplay', 'ubisoft connect',
-  'nintendo', 'switch', 'rockstar', 'ea app', 'battle.net', 'battlenet',
-];
-
 const ACCOUNT_MARKERS = ['account', 'аккаунт', 'акк ', 'rent', 'аренда', 'rental', 'оффлайн', 'offline activation'];
 const GIFT_MARKERS = ['gift', 'гифт', 'подарок'];
-
-function isSteam(title: string): boolean {
-  return !NON_STEAM_MARKERS.some((m) => title.includes(m));
-}
 
 function classifyType(title: string): string {
   if (ACCOUNT_MARKERS.some((m) => title.includes(m))) return 'ACCOUNT';
@@ -57,8 +45,6 @@ export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> 
   const byType: Record<string, ScrapedOffer[]> = { KEY: [], GIFT: [], ACCOUNT: [] };
 
   try {
-    const firstWord = searchQuery.toLowerCase().split(' ')[0];
-
     // Two passes: the plain title (mostly keys/gifts) and an account-focused
     // query, since account rentals rarely surface in the default search but are
     // often the cheapest option.
@@ -73,8 +59,8 @@ export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> 
       const title = rawTitle.toLowerCase();
 
       if (!item.url || seen.has(item.url)) continue;
-      if (!title.includes(firstWord)) continue; // relevance
-      if (!isSteam(title)) continue;            // Steam PC only
+      if (!isSteamListing(rawTitle)) continue;        // Steam PC only
+      if (!isRelevant(rawTitle, searchQuery)) continue; // right game, not DLC/currency
 
       const currentPrice = item.price_rur;
       if (!currentPrice) continue;
