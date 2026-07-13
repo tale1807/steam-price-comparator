@@ -2,54 +2,55 @@ import axios from 'axios';
 import { prisma } from '../lib/db/prisma';
 
 /**
- * Backfills visual/metadata fields (cover image + description) for every game
- * from Steam's public appdetails API.
+ * Backfills game metadata from Steam's public appdetails API:
+ *   - artwork + description come from a region-neutral query (region-independent)
+ *   - RU availability + RU price come from a cc=ru query
  *
- * Note: we intentionally query without cc=ru here. The RU storefront returns
- * success:false for many titles when queried from outside Russia, but the
- * game's name/description/artwork are region-independent. RU availability and
- * price (steamPriceRu) are curated separately and are NOT touched by this script.
+ * Availability is derived from the API, not hardcoded. Steam pulled Russian
+ * pricing in 2022, so most paid titles now return success:false for cc=ru
+ * (correctly "not sold on Steam RU"). Note: queried from outside Russia this
+ * signal is conservative — treat a false as "not purchasable in RU".
  */
 
 const CDN_HEADER = (appId: number) =>
   `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
 
-async function fetchMeta(appId: number) {
+async function appDetails(appId: number, cc?: string) {
+  const params = new URLSearchParams({ appids: String(appId), l: 'en' });
+  if (cc) params.set('cc', cc);
   try {
     const res = await axios.get(
-      `https://store.steampowered.com/api/appdetails?appids=${appId}&l=en`,
+      `https://store.steampowered.com/api/appdetails?${params.toString()}`,
       { timeout: 15000 }
     );
-    const app = res.data?.[appId.toString()];
-    if (!app?.success || !app.data) return null;
-    return {
-      name: app.data.name as string | undefined,
-      headerImage: (app.data.header_image as string | undefined) || CDN_HEADER(appId),
-      description: app.data.short_description as string | undefined,
-    };
+    return res.data?.[appId.toString()] ?? null;
   } catch (e: any) {
-    console.warn(`  Steam API failed for ${appId}: ${e.message}`);
+    console.warn(`  Steam API failed for ${appId} (cc=${cc ?? 'neutral'}): ${e.message}`);
     return null;
   }
 }
 
 async function main() {
   const games = await prisma.game.findMany();
-  console.log(`Enriching ${games.length} games with Steam artwork & descriptions...`);
+  console.log(`Enriching ${games.length} games from the Steam API...`);
 
   for (const game of games) {
-    const meta = await fetchMeta(game.steamAppId);
-    // Always guarantee an image, even if the API call failed.
-    const headerImage = meta?.headerImage || CDN_HEADER(game.steamAppId);
+    const meta = await appDetails(game.steamAppId);          // artwork + description
+    const ru = await appDetails(game.steamAppId, 'ru');       // RU availability + price
+
+    const headerImage = meta?.data?.header_image || CDN_HEADER(game.steamAppId);
+    const description = meta?.data?.short_description ?? game.description;
+
+    const isAvailableInRu = Boolean(ru?.success && ru?.data);
+    const steamPriceRu = isAvailableInRu
+      ? (ru.data.is_free ? 0 : (ru.data.price_overview ? ru.data.price_overview.final / 100 : null))
+      : null;
 
     await prisma.game.update({
       where: { id: game.id },
-      data: {
-        headerImage,
-        description: meta?.description ?? game.description,
-      },
+      data: { headerImage, description, isAvailableInRu, steamPriceRu },
     });
-    console.log(`  ✓ ${game.title} -> image + ${meta?.description ? 'description' : 'image only'}`);
+    console.log(`  ✓ ${game.title} -> RU available: ${isAvailableInRu}${steamPriceRu != null ? ` (${steamPriceRu} ₽)` : ''}`);
   }
 
   console.log('Enrichment complete.');

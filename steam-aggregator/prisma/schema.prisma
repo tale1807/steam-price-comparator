@@ -45,12 +45,13 @@ model Offer {
   storeId           String
 
   url               String   @unique
+  title             String?  // The seller's listing title, e.g. "Cyberpunk 2077 | Steam Key GLOBAL"
   currentPrice      Float
   originalPrice     Float?
   discountPercent   Int?
 
   region            String   @default("RU") // e.g. "GLOBAL", "RU", "CIS"
-  type              String   @default("KEY") // e.g. "KEY", "GIFT"
+  type              String   @default("KEY") // e.g. "KEY", "GIFT", "ACCOUNT"
 
   isAvailable       Boolean  @default(true)
   lastVerifiedAt    DateTime @default(now())

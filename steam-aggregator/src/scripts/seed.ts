@@ -26,20 +26,20 @@ async function main() {
   const headerImage = (appId: number) =>
     `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
 
+  // isAvailableInRu / steamPriceRu are intentionally left at their defaults
+  // (false / null) here — `enrich-games.ts` sets them from Steam's cc=ru API
+  // rather than hardcoding assumptions that quickly go stale.
   const games = [
     {
       steamAppId: 553850,
       title: 'HELLDIVERS 2',
       slug: 'helldivers-2',
-      isAvailableInRu: false,
       headerImage: headerImage(553850),
     },
     {
       steamAppId: 1091500,
       title: 'Cyberpunk 2077',
       slug: 'cyberpunk-2077',
-      isAvailableInRu: true,
-      steamPriceRu: 2999.00,
       headerImage: headerImage(1091500),
     }
   ];

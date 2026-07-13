@@ -37,6 +37,7 @@ async function updateOffersForGame(game: any) {
       await prisma.offer.upsert({
           where: { url: offer.url },
           update: {
+              title: offer.title,
               currentPrice: offer.currentPrice,
               originalPrice: offer.originalPrice,
               discountPercent: offer.discountPercent,
@@ -47,6 +48,7 @@ async function updateOffersForGame(game: any) {
               gameId: game.id,
               storeId: offer.storeId,
               url: offer.url,
+              title: offer.title,
               currentPrice: offer.currentPrice,
               originalPrice: offer.originalPrice,
               discountPercent: offer.discountPercent,

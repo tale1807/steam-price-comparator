@@ -2,6 +2,7 @@ import { launchScraper, closeScraper } from './scraper';
 
 interface ScrapedOffer {
   url: string;
+  title: string;
   currentPrice: number;
   originalPrice?: number;
   discountPercent?: number;
@@ -66,6 +67,7 @@ export async function scrapeKupikod(searchQuery: string): Promise<ScrapedOffer[]
 
         results.push({
             url: fullUrl,
+            title: item.textContent.trim().slice(0, 200),
             currentPrice: item.price,
             region,
             type
