@@ -1,5 +1,7 @@
 import { scrapePlati } from './plati';
 import { scrapeSteambuy } from './steambuy';
+import { scrapeSteampay } from './steampay';
+import { scrapeGgsel } from './ggsel';
 import { getStoreCatalog } from '../stores';
 
 export interface ScrapedOffer {
@@ -25,6 +27,8 @@ export type ScrapeFn = (query: string) => Promise<ScrapedOffer[]>;
 const SCRAPERS: Record<string, ScrapeFn> = {
   plati: scrapePlati,
   steambuy: scrapeSteambuy,
+  steampay: scrapeSteampay,
+  ggsel: scrapeGgsel,
 };
 
 export function getScraperForStore(name: string): ScrapeFn | null {

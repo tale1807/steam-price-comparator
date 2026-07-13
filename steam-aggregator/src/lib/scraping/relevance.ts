@@ -20,6 +20,8 @@ const NON_GAME_MARKERS = [
   'coins', 'gold bars', 'gift card', 'giftcard', 'подарочная карта', 'wallet',
   'boost', 'буст', 'прокачка', 'leveling', 'услуга', 'gamepack', 'immerse',
   'random key', 'рандом', 'mystery',
+  // Russian-language in-game currency / items / boosting (common on GGSel/Plati)
+  'суперкредит', 'по коду', 'образц', 'медали', 'опыт по', 'кредиты по', 'донат',
 ];
 
 // Add-on / expansion indicators…
@@ -76,4 +78,20 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
   if (hasDlc && !hasFullGame) return false;
 
   return true;
+}
+
+/** Classify a listing as KEY / GIFT / ACCOUNT from its title. */
+export function classifyType(title: string): string {
+  const s = title.toLowerCase();
+  if (/(account|аккаунт|акк |rent|аренда|rental|оффлайн|offline activation)/.test(s)) return "ACCOUNT";
+  if (/(gift|гифт|подарок)/.test(s)) return "GIFT";
+  return "KEY";
+}
+
+/** Classify a listing's region (RU / CIS / GLOBAL) from its title. */
+export function classifyRegion(title: string): string {
+  const s = title.toLowerCase();
+  if (/(global|worldwide|\brow\b)/.test(s)) return "GLOBAL";
+  if (/(cis|снг)/.test(s)) return "CIS";
+  return "RU";
 }

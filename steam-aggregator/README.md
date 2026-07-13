@@ -80,10 +80,12 @@ Offers are classified into three types — **KEY**, **GIFT**, and **ACCOUNT**
 separate sections. The Plati scraper filters out non-Steam listings (Xbox / PS /
 GOG / Epic) so a "Buy" link always points at a Steam product.
 
-> **Scraper status:** Plati.market and Steambuy return live offers. The Kupikod
-> scraper currently targets a retired endpoint (`steam.kupikod.com/ru/search`,
-> now 404) — the site has been rebuilt as a SPA and needs to be re-mapped before
-> it returns results.
+> **Scraper status:** Plati.market, Steambuy, **Steampay**, and **GGSel** return
+> live offers. Steampay (JSON `/api/search`) and GGSel (`api.ggsel.com` Elastic
+> query) both expose clean APIs. The remaining catalogued stores are pending:
+> Kupikod's endpoint was retired (404), and igm.gg / Gabe Store / Zaka-Zaka are
+> JS-only storefronts (hashed-class SPAs or hidden search endpoints) that would
+> need dedicated, brittle integrations to scrape.
 
 ### 6. Running the Application
 
@@ -128,9 +130,9 @@ The stores referenced by regions live in **`src/config/stores.json`** — the
 master catalog (name, URL, and which scraper backs each). A store's `scraper`
 field is either an id implemented in **`src/lib/scraping/registry.ts`** or
 `null` ("pending" — catalogued and shown in the game page's *Price sources*
-coverage, but with no live offers until a scraper is added). Today `Plati.market`
-and `Steambuy` are live; the rest are pending (grey-market sites like G2A /
-Kinguin / Eneba are bot-protected and need dedicated integrations).
+coverage, but with no live offers until a scraper is added). Today `Plati.market`,
+`Steambuy`, `Steampay`, and `GGSel` are live; the rest are pending (grey-market
+sites like G2A / Kinguin / Eneba are bot-protected and need dedicated integrations).
 
 To add a store: add it to `stores.json`, reference it from the relevant regions,
 and — for live prices — implement its scraper and register it in `registry.ts`.

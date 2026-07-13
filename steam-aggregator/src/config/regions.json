@@ -7,21 +7,21 @@
       "flag": "🇷🇺",
       "steamCc": "ru",
       "currency": { "code": "RUB", "symbol": "₽" },
-      "stores": ["Plati.market", "Steambuy", "Kupikod", "GGSel", "Zaka-Zaka", "Gabe Store", "Gama", "Buka", "Yuplay", "Igromagaz"]
+      "stores": ["Plati.market", "Steambuy", "Steampay", "GGSel", "Kupikod", "Zaka-Zaka", "Gabe Store", "igm.gg", "Gama", "Buka"]
     },
     "BY": {
       "label": "Belarus",
       "flag": "🇧🇾",
       "steamCc": "by",
       "currency": { "code": "BYN", "symbol": "Br" },
-      "stores": ["Plati.market", "Steambuy", "Kupikod", "GGSel", "Zaka-Zaka", "Gabe Store", "Gama", "Buka", "Yuplay", "Igromagaz"]
+      "stores": ["Plati.market", "Steambuy", "Steampay", "GGSel", "Kupikod", "Zaka-Zaka", "Gabe Store", "igm.gg", "Gama", "Buka"]
     },
     "KZ": {
       "label": "Kazakhstan",
       "flag": "🇰🇿",
       "steamCc": "kz",
       "currency": { "code": "KZT", "symbol": "₸" },
-      "stores": ["Plati.market", "Steambuy", "GGSel", "Zaka-Zaka", "Gama", "Kupikod", "Buka", "Yuplay", "Igromagaz", "Gabe Store"]
+      "stores": ["Plati.market", "Steambuy", "Steampay", "GGSel", "Zaka-Zaka", "Gama", "Kupikod", "igm.gg", "Buka", "Gabe Store"]
     },
     "UA": {
       "label": "Ukraine",
