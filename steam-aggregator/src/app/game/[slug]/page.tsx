@@ -6,6 +6,8 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getRegion } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
+import { getRubRates, formatRegionalPrice, type Rates, type Currency } from "@/lib/currency";
+import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import Link from "next/link";
 import { Metadata } from "next";
 
@@ -36,7 +38,19 @@ const SECTIONS: { type: string; label: string; blurb: string }[] = [
   { type: "ACCOUNT", label: "Accounts & Rentals", blurb: "Play on a shared/rented account — usually cheapest." },
 ];
 
-function OfferSection({ label, blurb, offers }: { label: string; blurb: string; offers: OfferWithStore[] }) {
+function OfferSection({
+  label,
+  blurb,
+  offers,
+  currency,
+  rates,
+}: {
+  label: string;
+  blurb: string;
+  offers: OfferWithStore[];
+  currency: Currency;
+  rates: Rates;
+}) {
   return (
     <div className="space-y-3">
       <div>
@@ -66,7 +80,9 @@ function OfferSection({ label, blurb, offers }: { label: string; blurb: string; 
                     {offer.title || "—"}
                   </TableCell>
                   <TableCell>{offer.region}</TableCell>
-                  <TableCell className="text-right font-bold whitespace-nowrap">{offer.currentPrice} ₽</TableCell>
+                  <TableCell className="text-right font-bold whitespace-nowrap">
+                    {formatRegionalPrice(offer.currentPrice, currency, rates)}
+                  </TableCell>
                   <TableCell className="text-right">
                     <Button asChild size="sm">
                       <a href={offer.url} target="_blank" rel="noreferrer">
@@ -108,12 +124,22 @@ export default async function GamePage({ params }: { params: { slug: string } })
   }
 
   const region = getRegion();
-  const steam = await fetchSteamRegionalPrice(game.steamAppId, region.steamCc);
+  const [steam, rates] = await Promise.all([
+    fetchSteamRegionalPrice(game.steamAppId, region.steamCc),
+    getRubRates(),
+  ]);
 
   // Only show resellers configured for the visitor's region.
   const allowedStores = new Set(region.stores);
   const visibleOffers = game.offers.filter((o) => allowedStores.has(o.store.name)) as OfferWithStore[];
   const offersByType = (type: string) => visibleOffers.filter((o) => o.type === type);
+
+  // Coverage: which of the region's configured stores are live vs pending a scraper.
+  const catalogByName = new Map(getStoreCatalog().map((s) => [s.name, s]));
+  const regionStores = region.stores
+    .filter((name) => catalogByName.has(name))
+    .map((name) => ({ name, live: isStoreLive(name) }));
+  const liveCount = regionStores.filter((s) => s.live).length;
 
   return (
     <div className="space-y-8">
@@ -179,8 +205,39 @@ export default async function GamePage({ params }: { params: { slug: string } })
           </div>
         ) : (
           SECTIONS.map((s) => (
-            <OfferSection key={s.type} label={s.label} blurb={s.blurb} offers={offersByType(s.type)} />
+            <OfferSection
+              key={s.type}
+              label={s.label}
+              blurb={s.blurb}
+              offers={offersByType(s.type)}
+              currency={region.currency}
+              rates={rates}
+            />
           ))
+        )}
+
+        {regionStores.length > 0 && (
+          <div className="rounded-md border bg-muted/20 p-4 space-y-2">
+            <div className="text-sm font-medium">
+              Price sources for {region.flag} {region.label}{" "}
+              <span className="text-muted-foreground font-normal">
+                — {liveCount} of {regionStores.length} live
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {regionStores.map((s) => (
+                <Badge key={s.name} variant={s.live ? "default" : "outline"} className={s.live ? "bg-green-600 hover:bg-green-600" : "text-muted-foreground"}>
+                  {s.name}
+                  {!s.live && <span className="ml-1 opacity-70">· soon</span>}
+                </Badge>
+              ))}
+            </div>
+            {region.currency.code !== "RUB" && (
+              <p className="text-xs text-muted-foreground">
+                Reseller prices are converted from RUB to {region.currency.code} at current rates (≈ indicates an estimate).
+              </p>
+            )}
+          </div>
         )}
       </div>
     </div>

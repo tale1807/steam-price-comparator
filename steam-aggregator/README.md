@@ -112,15 +112,40 @@ Detection order (`src/lib/region.ts`):
 
 Regions are configured in **`src/config/regions.json`** — a plain data file. Each
 entry maps a country to its display label/flag, the Steam storefront code
-(`steamCc`), and the list of `Store.name` values to surface. Add a country by
-adding its ISO-3166 alpha-2 code:
+(`steamCc`), the display `currency`, and the list of `Store.name` values to
+surface. Add a country by adding its ISO-3166 alpha-2 code:
 
 ```json
-"PL": { "label": "Poland", "flag": "🇵🇱", "steamCc": "pl", "stores": ["Plati.market"] }
+"PL": { "label": "Poland", "flag": "🇵🇱", "steamCc": "pl", "currency": { "code": "PLN", "symbol": "zł" }, "stores": ["Plati.market"] }
 ```
 
 Countries with an empty `stores` array show the official Steam price for that
 region but no reseller comparison.
+
+### Store catalog & scrapers
+
+The stores referenced by regions live in **`src/config/stores.json`** — the
+master catalog (name, URL, and which scraper backs each). A store's `scraper`
+field is either an id implemented in **`src/lib/scraping/registry.ts`** or
+`null` ("pending" — catalogued and shown in the game page's *Price sources*
+coverage, but with no live offers until a scraper is added). Today `Plati.market`
+and `Steambuy` are live; the rest are pending (grey-market sites like G2A /
+Kinguin / Eneba are bot-protected and need dedicated integrations).
+
+To add a store: add it to `stores.json`, reference it from the relevant regions,
+and — for live prices — implement its scraper and register it in `registry.ts`.
+
+> `registry.ts` imports Playwright-backed scrapers and must only be used by the
+> sync scripts. UI code reads catalog metadata from `src/lib/stores.ts` (pure,
+> no Playwright) instead.
+
+### Currency
+
+Reseller offers are stored in **RUB** (the resellers price in rubles). For
+non-RU regions they are converted to the local currency at request time using
+live RUB-based rates (`src/lib/currency.ts`, cached 6h), and shown with a `≈`
+prefix to signal an estimate. The official Steam price already comes back in the
+region's own currency from the Steam API.
 
 ---
 
@@ -130,9 +155,12 @@ region but no reseller comparison.
 *   `src/app/page.tsx`: The homepage displaying the search bar and Hot Deals.
 *   `src/app/game/[slug]/page.tsx`: The game details page showing the price comparison table.
 *   `src/app/api/`: Contains backend API routes (e.g., `/api/search`).
-*   `src/config/regions.json`: Per-country store + Steam storefront configuration.
+*   `src/config/regions.json`: Per-country store, currency, and Steam storefront configuration.
+*   `src/config/stores.json`: Master reseller catalog (name, URL, backing scraper).
 *   `src/lib/region.ts`: Resolves the visitor's region from header/cookie/default.
-*   `src/lib/scraping/`: Contains the skeletal structure for the web scrapers (Playwright integration).
+*   `src/lib/stores.ts`: Pure store-catalog metadata for UI code (no Playwright).
+*   `src/lib/currency.ts`: RUB→local currency conversion for reseller prices.
+*   `src/lib/scraping/`: Web scrapers (Playwright) and the store→scraper `registry.ts`.
 *   `src/scripts/`: Contains the database seeding scripts.
 
 ## Architecture Notes
