@@ -40,45 +40,38 @@ To apply the database schema, run the Prisma migration:
 npx prisma migrate dev
 ```
 
-### 4. Seeding Data
+### 4. Seeding & Populating Data
 
-To populate the database with initial stores and sample games (with Steam cover art), run the seed script:
-
-```bash
-# Seed initial stores and base game data (includes cover images)
-npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/seed.ts
-```
-
-Then enrich the seeded games from the Steam API. This backfills artwork and
-descriptions, and — importantly — sets **RU availability and the RU price from
-Steam's `cc=ru` storefront** rather than hardcoding it (most paid titles are no
-longer purchasable on Steam RU, so this is usually `false`):
+The data pipeline has four steps, each exposed as an npm script:
 
 ```bash
-# Backfill artwork/descriptions + derive RU availability & price (requires network)
-npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/enrich-games.ts
-
-# (Optional) Seed fake hot deals if you don't want to run a live scrape
-npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/seed-deals.ts
+npm run seed       # 1. Seed the store catalog (src/config/stores.json)
+npm run discover   # 2. Add ~35 popular games from Steam (src/scripts/discover-games.ts)
+npm run enrich     # 3. Backfill artwork, descriptions, RU availability & price
+npm run sync       # 4. Scrape live marketplaces and upsert offers (needs Chromium, see below)
 ```
+
+- **discover** pulls a curated list of popular game appIds and writes each game's
+  canonical Steam name/slug. To add more games, extend `POPULAR_APP_IDS` in
+  `src/scripts/discover-games.ts`.
+- **enrich** sets **RU availability and price from Steam's `cc=ru` storefront**
+  rather than hardcoding it (most paid titles are no longer purchasable on Steam
+  RU, so this is usually `false`).
 
 ### 5. Fetching Real Prices (Live Scrape)
 
-The price data comes from Playwright scrapers. First install the browser binary
-(one-time), then run the sync script to pull live offers into the database:
+Prices come from the scrapers driven by `sync`. Install the Playwright browser
+binary once, then run a sync:
 
 ```bash
-# One-time: install the Chromium binary Playwright drives
-npx playwright install chromium
-
-# Scrape Plati.market + Steambuy for the seeded games and upsert offers
-npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/sync-prices.ts
+npx playwright install chromium   # one-time
+npm run sync                       # scrape all live stores for every game
 ```
 
 Offers are classified into three types — **KEY**, **GIFT**, and **ACCOUNT**
 (shared/rented accounts, often the cheapest) — and the game page groups them into
-separate sections. The Plati scraper filters out non-Steam listings (Xbox / PS /
-GOG / Epic) so a "Buy" link always points at a Steam product.
+separate sections. The scrapers filter out non-Steam listings (Xbox / PS / GOG /
+Epic) and non-game noise (currency, DLC, boosting) so results stay relevant.
 
 > **Scraper status:** Plati.market, Steambuy, **Steampay**, and **GGSel** return
 > live offers. Steampay (JSON `/api/search`) and GGSel (`api.ggsel.com` Elastic
@@ -87,7 +80,26 @@ GOG / Epic) so a "Buy" link always points at a Steam product.
 > JS-only storefronts (hashed-class SPAs or hidden search endpoints) that would
 > need dedicated, brittle integrations to scrape.
 
-### 6. Running the Application
+### 6. Keeping Data Fresh (Cron)
+
+`npm run cron` starts a long-running scheduler (`src/scripts/cron.ts`, using
+`node-cron`) that keeps the database current:
+
+- **Price sync every 6 hours** — re-scrapes all live marketplaces for every game.
+- **Catalog refresh daily at 03:00** — discovers new games and re-pulls Steam metadata.
+
+```bash
+npm run cron
+# override schedules or run one sync immediately on start:
+PRICE_CRON="0 */4 * * *" CATALOG_CRON="30 2 * * *" CRON_RUN_ON_START=true npm run cron
+```
+
+Run it on a machine that stays up (a small VPS/worker). Alternatives: a system
+crontab line calling `npm run sync`, or — for a serverless deploy — protected API
+routes triggered by a platform cron (though the Playwright scrapers are heavy and
+better suited to a persistent worker).
+
+### 7. Running the Application
 
 Start the local development server:
 
@@ -163,7 +175,7 @@ region's own currency from the Steam API.
 *   `src/lib/stores.ts`: Pure store-catalog metadata for UI code (no Playwright).
 *   `src/lib/currency.ts`: RUB→local currency conversion for reseller prices.
 *   `src/lib/scraping/`: Web scrapers (Playwright) and the store→scraper `registry.ts`.
-*   `src/scripts/`: Contains the database seeding scripts.
+*   `src/scripts/`: Data pipeline — `seed`, `discover-games`, `enrich-games`, `sync-prices`, and the `cron` scheduler.
 
 ## Architecture Notes
 

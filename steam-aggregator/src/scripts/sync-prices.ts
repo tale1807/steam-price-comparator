@@ -45,15 +45,20 @@ async function updateOffersForGame(game: any, storesByName: Map<string, { id: st
   }
 }
 
-async function main() {
+export async function syncAllPrices() {
   const stores = await prisma.store.findMany();
   const storesByName = new Map(stores.map((s) => [s.name, { id: s.id }]));
 
-  const games = await prisma.game.findMany({ take: 5 }); // Just take a few for MVP sync test
+  const games = await prisma.game.findMany();
+  console.log(`Syncing offers for ${games.length} games across live stores...`);
   for (const game of games) {
     await updateOffersForGame(game, storesByName);
+    // Be polite between games to avoid hammering the marketplaces.
+    await new Promise((r) => setTimeout(r, 1000));
   }
   console.log('\nSync complete.');
 }
 
-main().finally(() => prisma.$disconnect());
+if (require.main === module) {
+  syncAllPrices().finally(() => prisma.$disconnect());
+}
