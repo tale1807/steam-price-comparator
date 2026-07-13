@@ -1,5 +1,6 @@
 import { SearchBar } from "./components/search-bar";
 import { prisma } from "@/lib/db/prisma";
+import { getRegion } from "@/lib/region";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
@@ -10,16 +11,18 @@ export const metadata: Metadata = {
   description: "Compare prices across Plati, Steambuy, Kupikod, and official Steam (if available in RU).",
 };
 
-export const revalidate = 3600; // Revalidate at most every hour
-
 export default async function Home() {
-  // Fetch games with the biggest discounts that have offers available
+  const region = getRegion();
+
+  // Fetch games with the biggest discounts, only from stores available in the
+  // visitor's region.
   const hotDeals = await prisma.offer.findMany({
     where: {
       discountPercent: {
         gt: 0,
       },
       isAvailable: true,
+      store: { name: { in: region.stores } },
     },
     include: {
       game: true,

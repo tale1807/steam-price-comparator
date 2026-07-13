@@ -1,0 +1,11 @@
+{
+  "_comment": "Per-country configuration. `stores` lists which reseller Store.name values to show for visitors from that country (order is not significant; offers are still sorted by price). `steamCc` is the Steam storefront country code used for the official price/availability. Add a country by adding its ISO-3166 alpha-2 code here.",
+  "default": "RU",
+  "regions": {
+    "RU": { "label": "Russia", "flag": "🇷🇺", "steamCc": "ru", "stores": ["Plati.market", "Steambuy", "Kupikod"] },
+    "UA": { "label": "Ukraine", "flag": "🇺🇦", "steamCc": "ua", "stores": ["Plati.market", "Kupikod"] },
+    "KZ": { "label": "Kazakhstan", "flag": "🇰🇿", "steamCc": "kz", "stores": ["Plati.market", "Steambuy"] },
+    "BY": { "label": "Belarus", "flag": "🇧🇾", "steamCc": "by", "stores": ["Plati.market", "Steambuy", "Kupikod"] },
+    "US": { "label": "United States", "flag": "🇺🇸", "steamCc": "us", "stores": [] }
+  }
+}
