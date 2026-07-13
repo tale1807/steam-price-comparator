@@ -23,7 +23,8 @@ export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[
         return els.map(el => {
             const title = el.querySelector('.product-item__title')?.textContent?.trim() || "";
             const priceText = el.querySelector('.product-item__cost')?.textContent?.trim() || "";
-            const href = el.getAttribute('href') || "";
+            // The card itself is a <div>; the real link is the inner image/title anchor.
+            const href = el.querySelector('a[href]')?.getAttribute('href') || "";
             return { title, priceText, href };
         });
     });

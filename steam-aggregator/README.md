@@ -42,17 +42,43 @@ npx prisma migrate dev
 
 ### 4. Seeding Data
 
-To populate the database with initial stores, sample games, and fake "Hot Deals" (for testing the UI), run the seed scripts:
+To populate the database with initial stores and sample games (with Steam cover art), run the seed script:
 
 ```bash
-# Seed initial stores and base game data
+# Seed initial stores and base game data (includes cover images)
 npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/seed.ts
+```
 
-# Seed fake hot deals for the homepage preview
+Optionally, enrich the seeded games with full artwork and descriptions from the
+Steam API, and/or seed fake "Hot Deals" for a quick UI preview:
+
+```bash
+# Backfill exact Steam artwork + short descriptions (requires network)
+npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/enrich-games.ts
+
+# (Optional) Seed fake hot deals if you don't want to run a live scrape
 npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/seed-deals.ts
 ```
 
-### 5. Running the Application
+### 5. Fetching Real Prices (Live Scrape)
+
+The price data comes from Playwright scrapers. First install the browser binary
+(one-time), then run the sync script to pull live offers into the database:
+
+```bash
+# One-time: install the Chromium binary Playwright drives
+npx playwright install chromium
+
+# Scrape Plati.market + Steambuy for the seeded games and upsert offers
+npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/sync-prices.ts
+```
+
+> **Scraper status:** Plati.market and Steambuy return live offers. The Kupikod
+> scraper currently targets a retired endpoint (`steam.kupikod.com/ru/search`,
+> now 404) — the site has been rebuilt as a SPA and needs to be re-mapped before
+> it returns results.
+
+### 6. Running the Application
 
 Start the local development server:
 
