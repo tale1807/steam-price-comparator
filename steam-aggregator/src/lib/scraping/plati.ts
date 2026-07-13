@@ -1,45 +1,65 @@
-
 import { launchScraper, closeScraper } from './scraper';
 
-// This is a shell/mockup of how Plati could be scraped.
-// It intercepts the API call they make when searching.
-export async function scrapePlati(_searchQuery: string) {
-  const { browser, page } = await launchScraper();
+interface ScrapedOffer {
+  url: string;
+  currentPrice: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  region: string;
+  type: string;
+}
 
-  const results: any[] = [];
+export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> {
+  const { browser, page } = await launchScraper();
+  const results: ScrapedOffer[] = [];
 
   try {
-    // Intercept JSON responses instead of parsing HTML
-    page.on('response', async (response: any) => {
-      // Look for the specific API endpoint Plati uses for search (this URL is hypothetical/example)
-      if (response.url().includes('plati.io/api/search') && response.request().method() === 'GET') {
-        try {
-          const json = await response.json();
-          // Extract prices, names, and links from the JSON payload
-          // json.items.forEach(item => results.push(...))
-          console.log("Intercepted Plati Search API:", json);
-        } catch (_e) {
-          // Ignore non-json responses
+    const encodedQuery = encodeURIComponent(searchQuery);
+    const url = `https://plati.io/api/search.ashx?query=${encodedQuery}&response=json`;
+
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const content = await page.textContent('body');
+
+    if (content) {
+      const json = JSON.parse(content);
+
+      if (json && json.items && Array.isArray(json.items)) {
+        for (const item of json.items) {
+           const title = (item.name_eng || item.name || "").toLowerCase();
+
+           // Filter for relevance - only keep it if the title roughly matches the search query
+           if (!title.includes(searchQuery.toLowerCase().split(' ')[0])) continue;
+
+           // Determine Region
+           let region = "RU";
+           if (title.includes('global') || title.includes('row')) region = "GLOBAL";
+           else if (title.includes('cis') || title.includes('снг')) region = "CIS";
+           else if (title.includes('not ru') || title.includes('не для рф')) region = "CIS"; // Often CIS but not RU
+
+           // Determine Type
+           let type = "KEY";
+           if (title.includes('gift') || title.includes('гифт')) type = "GIFT";
+           else if (title.includes('account') || title.includes('аккаунт')) continue; // Skip accounts
+
+           // Plati usually provides prices in RUR
+           const currentPrice = item.price_rur;
+           if (!currentPrice) continue;
+
+           results.push({
+             url: item.url,
+             currentPrice,
+             region,
+             type
+           });
         }
       }
-    });
-
-    // Navigate and type (mimicking human behavior)
-    await page.goto('https://plati.market', { waitUntil: 'domcontentloaded' });
-
-    // Example: Wait for search bar, type, and press enter
-    // await page.waitForSelector('input[name="searchString"]');
-    // await page.type('input[name="searchString"]', searchQuery, { delay: 100 });
-    // await page.keyboard.press('Enter');
-
-    // Wait a bit for the API call to finish
-    await new Promise(r => setTimeout(r, 5000));
-
+    }
   } catch (error) {
      console.error("Plati scraping failed:", error);
   } finally {
      await closeScraper(browser);
   }
 
-  return results;
+  // Sort by price and take top 5
+  return results.sort((a, b) => a.currentPrice - b.currentPrice).slice(0, 5);
 }
