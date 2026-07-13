@@ -13,6 +13,7 @@ interface GameResult {
   slug: string;
   title: string;
   isAvailableInRu: boolean;
+  headerImage: string | null;
 }
 
 export function SearchBar() {
@@ -62,7 +63,17 @@ export function SearchBar() {
         <div className="grid gap-4 md:grid-cols-2 max-w-4xl mx-auto w-full">
           {results.map((game) => (
             <Link key={game.id} href={`/game/${game.slug}`}>
-              <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full">
+              <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full overflow-hidden pt-0">
+                {game.headerImage && (
+                  <div className="aspect-[460/215] w-full overflow-hidden bg-muted">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={game.headerImage}
+                      alt={game.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
                 <CardHeader className="pb-2">
                   <CardTitle className="text-lg line-clamp-1">{game.title}</CardTitle>
                 </CardHeader>

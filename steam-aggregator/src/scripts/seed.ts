@@ -20,19 +20,27 @@ async function main() {
   console.log("Stores seeded.");
 
   // Seed a test Game (e.g., Helldivers 2, which is unavailable in RU, and Cyberpunk 2077)
+  // Steam serves region-independent cover art at a predictable CDN path, so we
+  // can seed images without an API call. `enrich-games.ts` later replaces these
+  // with the exact API artwork + descriptions.
+  const headerImage = (appId: number) =>
+    `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
+
   const games = [
     {
       steamAppId: 553850,
       title: 'HELLDIVERS 2',
       slug: 'helldivers-2',
       isAvailableInRu: false,
+      headerImage: headerImage(553850),
     },
     {
       steamAppId: 1091500,
       title: 'Cyberpunk 2077',
       slug: 'cyberpunk-2077',
       isAvailableInRu: true,
-      steamPriceRu: 2999.00
+      steamPriceRu: 2999.00,
+      headerImage: headerImage(1091500),
     }
   ];
 

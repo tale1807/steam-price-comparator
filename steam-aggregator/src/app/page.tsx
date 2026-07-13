@@ -51,7 +51,17 @@ export default async function Home() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 max-w-5xl mx-auto w-full">
             {hotDeals.map((offer) => (
               <Link key={offer.id} href={`/game/${offer.game.slug}`}>
-                <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full flex flex-col">
+                <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full flex flex-col overflow-hidden pt-0">
+                  {offer.game.headerImage && (
+                    <div className="aspect-[460/215] w-full overflow-hidden bg-muted">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={offer.game.headerImage}
+                        alt={offer.game.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
                   <CardHeader className="pb-2">
                     <CardTitle className="text-lg line-clamp-1">{offer.game.title}</CardTitle>
                     <div className="text-sm text-muted-foreground">{offer.store.name} - {offer.region}</div>
