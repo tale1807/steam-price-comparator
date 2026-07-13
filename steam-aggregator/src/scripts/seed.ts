@@ -1,23 +1,18 @@
 import { prisma } from '../lib/db/prisma';
+import storesData from '../config/stores.json';
 
 async function main() {
   console.log("Seeding initial data...");
 
-  // Seed Stores
-  const stores = [
-    { name: 'Plati.market', url: 'https://plati.market' },
-    { name: 'Steambuy', url: 'https://steambuy.com' },
-    { name: 'Kupikod', url: 'https://kupikod.com' }
-  ];
-
-  for (const store of stores) {
+  // Seed the full store catalog (see src/config/stores.json).
+  for (const store of storesData.stores) {
     await prisma.store.upsert({
       where: { name: store.name },
-      update: {},
-      create: store,
+      update: { url: store.url },
+      create: { name: store.name, url: store.url },
     });
   }
-  console.log("Stores seeded.");
+  console.log(`${storesData.stores.length} stores seeded.`);
 
   // Seed a test Game (e.g., Helldivers 2, which is unavailable in RU, and Cyberpunk 2077)
   // Steam serves region-independent cover art at a predictable CDN path, so we

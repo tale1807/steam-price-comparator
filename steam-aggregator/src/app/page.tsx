@@ -1,6 +1,7 @@
 import { SearchBar } from "./components/search-bar";
 import { prisma } from "@/lib/db/prisma";
 import { getRegion } from "@/lib/region";
+import { getRubRates, formatRegionalPrice } from "@/lib/currency";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 
 export default async function Home() {
   const region = getRegion();
+  const rates = await getRubRates();
 
   // Fetch games with the biggest discounts, only from stores available in the
   // visitor's region.
@@ -71,9 +73,9 @@ export default async function Home() {
                   </CardHeader>
                   <CardContent className="mt-auto pt-4 flex justify-between items-end">
                     <div>
-                       <span className="text-2xl font-bold text-green-500">{offer.currentPrice} ₽</span>
+                       <span className="text-2xl font-bold text-green-500">{formatRegionalPrice(offer.currentPrice, region.currency, rates)}</span>
                        {offer.originalPrice && (
-                         <span className="text-sm line-through text-muted-foreground ml-2">{offer.originalPrice} ₽</span>
+                         <span className="text-sm line-through text-muted-foreground ml-2">{formatRegionalPrice(offer.originalPrice, region.currency, rates)}</span>
                        )}
                     </div>
                     {offer.discountPercent && (

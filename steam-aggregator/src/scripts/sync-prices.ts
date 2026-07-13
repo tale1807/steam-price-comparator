@@ -1,70 +1,59 @@
 import { prisma } from '../lib/db/prisma';
-import { scrapePlati } from '../lib/scraping/plati';
-import { scrapeSteambuy } from '../lib/scraping/steambuy';
-import { scrapeKupikod } from '../lib/scraping/kupikod';
+import { getStoreCatalog, getScraperForStore } from '../lib/scraping/registry';
 
-async function updateOffersForGame(game: any) {
+async function updateOffersForGame(game: any, storesByName: Map<string, { id: string }>) {
   console.log(`\nSyncing prices for: ${game.title}`);
 
-  const stores = await prisma.store.findMany();
-  const platiStore = stores.find(s => s.name === 'Plati.market');
-  const steambuyStore = stores.find(s => s.name === 'Steambuy');
-  const kupikodStore = stores.find(s => s.name === 'Kupikod');
+  for (const entry of getStoreCatalog()) {
+    const scraper = getScraperForStore(entry.name);
+    if (!scraper) continue; // pending store — catalogued but no live scraper yet
 
-  const allOffers = [];
+    const store = storesByName.get(entry.name);
+    if (!store) {
+      console.warn(`  Store "${entry.name}" is not seeded; run seed.ts first. Skipping.`);
+      continue;
+    }
 
-  if (platiStore) {
-      console.log(` Scraping Plati for ${game.title}...`);
-      const platiResults = await scrapePlati(game.title);
-      allOffers.push(...platiResults.map(o => ({ ...o, storeId: platiStore.id })));
-  }
+    console.log(`  Scraping ${entry.name}...`);
+    const results = await scraper(game.title);
 
-  if (steambuyStore) {
-      console.log(` Scraping Steambuy for ${game.title}...`);
-      const steambuyResults = await scrapeSteambuy(game.title);
-      allOffers.push(...steambuyResults.map(o => ({ ...o, storeId: steambuyStore.id })));
-  }
-
-  if (kupikodStore) {
-      console.log(` Scraping Kupikod for ${game.title}...`);
-      const kupikodResults = await scrapeKupikod(game.title);
-      allOffers.push(...kupikodResults.map(o => ({ ...o, storeId: kupikodStore.id })));
-  }
-
-  console.log(` Found ${allOffers.length} total offers.`);
-
-  for (const offer of allOffers) {
+    for (const offer of results) {
       await prisma.offer.upsert({
-          where: { url: offer.url },
-          update: {
-              title: offer.title,
-              currentPrice: offer.currentPrice,
-              originalPrice: offer.originalPrice,
-              discountPercent: offer.discountPercent,
-              isAvailable: true,
-              lastVerifiedAt: new Date()
-          },
-          create: {
-              gameId: game.id,
-              storeId: offer.storeId,
-              url: offer.url,
-              title: offer.title,
-              currentPrice: offer.currentPrice,
-              originalPrice: offer.originalPrice,
-              discountPercent: offer.discountPercent,
-              region: offer.region,
-              type: offer.type,
-          }
+        where: { url: offer.url },
+        update: {
+          title: offer.title,
+          currentPrice: offer.currentPrice,
+          originalPrice: offer.originalPrice,
+          discountPercent: offer.discountPercent,
+          isAvailable: true,
+          lastVerifiedAt: new Date(),
+        },
+        create: {
+          gameId: game.id,
+          storeId: store.id,
+          url: offer.url,
+          title: offer.title,
+          currentPrice: offer.currentPrice,
+          originalPrice: offer.originalPrice,
+          discountPercent: offer.discountPercent,
+          region: offer.region,
+          type: offer.type,
+        },
       });
+    }
+    console.log(`   ${results.length} offers from ${entry.name}.`);
   }
 }
 
 async function main() {
+  const stores = await prisma.store.findMany();
+  const storesByName = new Map(stores.map((s) => [s.name, { id: s.id }]));
+
   const games = await prisma.game.findMany({ take: 5 }); // Just take a few for MVP sync test
   for (const game of games) {
-      await updateOffersForGame(game);
+    await updateOffersForGame(game, storesByName);
   }
-  console.log("\nSync complete.");
+  console.log('\nSync complete.');
 }
 
 main().finally(() => prisma.$disconnect());

@@ -1,0 +1,25 @@
+{
+  "_comment": "Master catalog of reseller stores referenced by regions.json. `scraper` names the implementation in src/lib/scraping/registry.ts; null means the store is catalogued but has no live scraper yet (bot-protected / not yet built) and simply returns no offers until one is added.",
+  "stores": [
+    { "name": "Plati.market", "url": "https://plati.market", "scraper": "plati" },
+    { "name": "Steambuy", "url": "https://steambuy.com", "scraper": "steambuy" },
+    { "name": "Kupikod", "url": "https://kupikod.com", "scraper": null },
+    { "name": "GGSel", "url": "https://ggsel.net", "scraper": null },
+    { "name": "Zaka-Zaka", "url": "https://zaka-zaka.com", "scraper": null },
+    { "name": "Gabe Store", "url": "https://gabestore.ru", "scraper": null },
+    { "name": "Gama", "url": "https://gama-gama.ru", "scraper": null },
+    { "name": "Buka", "url": "https://buka.ru", "scraper": null },
+    { "name": "Yuplay", "url": "https://yuplay.ru", "scraper": null },
+    { "name": "Igromagaz", "url": "https://igromagaz.ru", "scraper": null },
+    { "name": "Kinguin", "url": "https://www.kinguin.net", "scraper": null },
+    { "name": "G2A", "url": "https://www.g2a.com", "scraper": null },
+    { "name": "Eneba", "url": "https://www.eneba.com", "scraper": null },
+    { "name": "Gamivo", "url": "https://www.gamivo.com", "scraper": null },
+    { "name": "Instant Gaming", "url": "https://www.instant-gaming.com", "scraper": null },
+    { "name": "HRKGame", "url": "https://www.hrkgame.com", "scraper": null },
+    { "name": "K4G", "url": "https://k4g.com", "scraper": null },
+    { "name": "Difmark", "url": "https://difmark.com", "scraper": null },
+    { "name": "CDKeys", "url": "https://www.cdkeys.com", "scraper": null },
+    { "name": "Green Man Gaming", "url": "https://www.greenmangaming.com", "scraper": null }
+  ]
+}

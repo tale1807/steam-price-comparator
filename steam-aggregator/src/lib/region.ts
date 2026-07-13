@@ -5,6 +5,7 @@ export interface RegionConfig {
   label: string;
   flag: string;
   steamCc: string;
+  currency: { code: string; symbol: string };
   stores: string[];
 }
 
