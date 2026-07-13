@@ -2,6 +2,7 @@ import { launchScraper, closeScraper } from './scraper';
 
 interface ScrapedOffer {
   url: string;
+  title: string;
   currentPrice: number;
   originalPrice?: number;
   discountPercent?: number;
@@ -58,7 +59,9 @@ export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[
         let type = "KEY";
 
         if (titleLower.includes('global') || titleLower.includes('row')) region = "GLOBAL";
+        if (titleLower.includes('cis') || titleLower.includes('снг')) region = "CIS";
         if (titleLower.includes('gift') || titleLower.includes('гифт')) type = "GIFT";
+        if (titleLower.includes('account') || titleLower.includes('аккаунт') || titleLower.includes('аренда')) type = "ACCOUNT";
 
         let discountPercent = undefined;
         if (originalPrice && originalPrice > currentPrice) {
@@ -69,6 +72,7 @@ export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[
 
         results.push({
             url: fullUrl,
+            title: item.title,
             currentPrice,
             originalPrice,
             discountPercent,

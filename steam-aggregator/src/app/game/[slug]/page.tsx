@@ -18,6 +18,76 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
+type OfferWithStore = {
+  id: string;
+  title: string | null;
+  url: string;
+  currentPrice: number;
+  region: string;
+  type: string;
+  store: { name: string };
+};
+
+const SECTIONS: { type: string; label: string; blurb: string }[] = [
+  { type: "KEY", label: "Steam Keys", blurb: "Activate on your own Steam account." },
+  { type: "GIFT", label: "Steam Gifts", blurb: "Sent as a Steam gift you accept." },
+  { type: "ACCOUNT", label: "Accounts & Rentals", blurb: "Play on a shared/rented account — usually cheapest." },
+];
+
+function OfferSection({ label, blurb, offers }: { label: string; blurb: string; offers: OfferWithStore[] }) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-xl font-semibold tracking-tight">{label}</h3>
+        <p className="text-sm text-muted-foreground">{blurb}</p>
+      </div>
+      <div className="border rounded-md">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Store</TableHead>
+              <TableHead>Listing</TableHead>
+              <TableHead>Region</TableHead>
+              <TableHead className="text-right">Price</TableHead>
+              <TableHead></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {offers.length > 0 ? (
+              offers.map((offer, i) => (
+                <TableRow key={offer.id}>
+                  <TableCell className="font-medium whitespace-nowrap">
+                    {offer.store.name}
+                    {i === 0 && <Badge className="ml-2 bg-green-600 hover:bg-green-600">Best</Badge>}
+                  </TableCell>
+                  <TableCell className="max-w-[320px] truncate text-muted-foreground" title={offer.title || undefined}>
+                    {offer.title || "—"}
+                  </TableCell>
+                  <TableCell>{offer.region}</TableCell>
+                  <TableCell className="text-right font-bold whitespace-nowrap">{offer.currentPrice} ₽</TableCell>
+                  <TableCell className="text-right">
+                    <Button asChild size="sm">
+                      <a href={offer.url} target="_blank" rel="noreferrer">
+                        Buy <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : (
+              <TableRow>
+                <TableCell colSpan={5} className="h-16 text-center text-muted-foreground">
+                  No {label.toLowerCase()} found for this game yet.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 export default async function GamePage({ params }: { params: { slug: string } }) {
   const slug = params.slug;
 
@@ -25,112 +95,73 @@ export default async function GamePage({ params }: { params: { slug: string } })
     where: { slug },
     include: {
       offers: {
-         include: { store: true },
-         orderBy: { currentPrice: 'asc' }
-      }
-    }
+        include: { store: true },
+        orderBy: { currentPrice: "asc" },
+      },
+    },
   });
 
   if (!game) {
     notFound();
   }
 
+  const offersByType = (type: string) => game.offers.filter((o) => o.type === type) as OfferWithStore[];
+
   return (
     <div className="space-y-8">
-      <Button variant="ghost" className="-ml-4" >
+      <Button asChild variant="ghost" className="-ml-4">
         <Link href="/">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Search
+          <ArrowLeft className="w-4 h-4" /> Back to Search
         </Link>
       </Button>
 
       <div className="flex flex-col md:flex-row gap-8 items-start">
-        <div className="w-full md:w-1/3 aspect-[16/9] bg-muted rounded-lg flex items-center justify-center text-muted-foreground border">
-           {game.headerImage ? (
-             <img src={game.headerImage || ""} alt={game.title} className="w-full h-full object-cover rounded-lg" />
-           ) : (
-             "No Image Available"
-           )}
+        <div className="w-full md:w-1/3 aspect-[16/9] bg-muted rounded-lg flex items-center justify-center text-muted-foreground border overflow-hidden">
+          {game.headerImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={game.headerImage} alt={game.title} className="w-full h-full object-cover" />
+          ) : (
+            "No Image Available"
+          )}
         </div>
 
         <div className="space-y-4 flex-1">
           <h1 className="text-4xl font-extrabold tracking-tight">{game.title}</h1>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             {game.isAvailableInRu ? (
               <Badge variant="default" className="bg-green-600">Available on Steam RU</Badge>
             ) : (
-              <Badge variant="destructive">Region Locked (RU)</Badge>
+              <Badge variant="destructive">Not sold on Steam RU</Badge>
             )}
             <Badge variant="outline">App ID: {game.steamAppId}</Badge>
           </div>
           <p className="text-muted-foreground">
             {game.description || "No description provided."}
           </p>
+
+          {game.isAvailableInRu && (
+            <div className="flex items-center justify-between rounded-md border bg-muted/30 p-3">
+              <div>
+                <div className="font-medium">Official Steam Store (RU)</div>
+                <div className="text-sm text-muted-foreground">
+                  {game.steamPriceRu ? `${game.steamPriceRu} ₽` : "Free / price N/A"}
+                </div>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <a href={`https://store.steampowered.com/app/${game.steamAppId}`} target="_blank" rel="noreferrer">
+                  View on Steam <ExternalLink className="w-3 h-3" />
+                </a>
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-8">
         <h2 className="text-2xl font-semibold tracking-tight">Best Deals & Price Comparison</h2>
-
-        <div className="border rounded-md">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Store</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Region</TableHead>
-                <TableHead className="text-right">Price</TableHead>
-                <TableHead></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {game.isAvailableInRu && (
-                <TableRow className="bg-muted/30">
-                  <TableCell className="font-medium">Steam Official</TableCell>
-                  <TableCell><Badge variant="outline">Direct</Badge></TableCell>
-                  <TableCell>RU</TableCell>
-                  <TableCell className="text-right font-bold">
-                    {game.steamPriceRu ? `${game.steamPriceRu} ₽` : "Free / N/A"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="outline" size="sm" >
-                      <a href={`https://store.steampowered.com/app/${game.steamAppId}`} target="_blank" rel="noreferrer">
-                        View <ExternalLink className="w-3 h-3 ml-2" />
-                      </a>
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              )}
-
-              {game.offers && game.offers.length > 0 ? (
-                game.offers.map((offer: any) => (
-                  <TableRow key={offer.id}>
-                    <TableCell className="font-medium">{offer.store.name}</TableCell>
-                    <TableCell>
-                      <Badge variant={offer.type === "KEY" ? "default" : "secondary"}>
-                        {offer.type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{offer.region}</TableCell>
-                    <TableCell className="text-right font-bold">{offer.currentPrice} ₽</TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" >
-                        <a href={offer.url} target="_blank" rel="noreferrer">
-                          Buy <ExternalLink className="w-3 h-3 ml-2" />
-                        </a>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                    No third-party offers found for this game yet.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        {SECTIONS.map((s) => (
+          <OfferSection key={s.type} label={s.label} blurb={s.blurb} offers={offersByType(s.type)} />
+        ))}
       </div>
     </div>
   );

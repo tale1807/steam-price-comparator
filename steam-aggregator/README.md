@@ -49,11 +49,13 @@ To populate the database with initial stores and sample games (with Steam cover 
 npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/seed.ts
 ```
 
-Optionally, enrich the seeded games with full artwork and descriptions from the
-Steam API, and/or seed fake "Hot Deals" for a quick UI preview:
+Then enrich the seeded games from the Steam API. This backfills artwork and
+descriptions, and — importantly — sets **RU availability and the RU price from
+Steam's `cc=ru` storefront** rather than hardcoding it (most paid titles are no
+longer purchasable on Steam RU, so this is usually `false`):
 
 ```bash
-# Backfill exact Steam artwork + short descriptions (requires network)
+# Backfill artwork/descriptions + derive RU availability & price (requires network)
 npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/enrich-games.ts
 
 # (Optional) Seed fake hot deals if you don't want to run a live scrape
@@ -72,6 +74,11 @@ npx playwright install chromium
 # Scrape Plati.market + Steambuy for the seeded games and upsert offers
 npx ts-node --compilerOptions '{"module":"CommonJS"}' src/scripts/sync-prices.ts
 ```
+
+Offers are classified into three types — **KEY**, **GIFT**, and **ACCOUNT**
+(shared/rented accounts, often the cheapest) — and the game page groups them into
+separate sections. The Plati scraper filters out non-Steam listings (Xbox / PS /
+GOG / Epic) so a "Buy" link always points at a Steam product.
 
 > **Scraper status:** Plati.market and Steambuy return live offers. The Kupikod
 > scraper currently targets a retired endpoint (`steam.kupikod.com/ru/search`,
