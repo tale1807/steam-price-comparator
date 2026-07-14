@@ -22,6 +22,11 @@ const NON_GAME_MARKERS = [
   'random key', 'рандом', 'mystery',
   // Russian-language in-game currency / items / boosting (common on GGSel/Plati)
   'суперкредит', 'по коду', 'образц', 'медали', 'опыт по', 'кредиты по', 'донат',
+  // Per-game currencies, sold for a rouble or two. These undercut every real
+  // listing, so they head straight to the top of any "cheapest" ranking:
+  // "Path of Exile 2 Сферы" (orbs), "LAST EPOCH ЗОЛОТО" (gold).
+  'сфер', 'divine orb', 'exalted orb', 'chaos orb', 'золото', 'кредит', 'монет',
+  'много игр',
   // Companion products that share a game's name but aren't the game
   'final hours', 'soundtrack', 'саундтрек', 'artbook', 'artbук', 'ost ',
   // Cheat software sold alongside the game ("Left 4 Dead 2 helper by BauntiCheats")
@@ -67,7 +72,7 @@ const BOILERPLATE_BEFORE = new Set([
   'autodelivery', 'auto', 'delivery', 'доставка', 'автодоставка', 'license',
   'лицензия', 'sale', 'скидка', 'discount', 'best', 'лучший', 'game', 'games',
   'игра', 'игры', 'для', 'pc', 'пк', 'free', 'бесплатно', 'lifetime', 'навсегда',
-  'warranty', 'гарантия', 'guard', 'mail', 'почта', 'нет', 'без', 'with',
+  'warranty', 'гарантия', 'guard', 'mail', 'почта', 'нет', 'без', 'with', 'for',
 ]);
 
 // Only these prove the base game ships with the add-ons.
@@ -190,10 +195,66 @@ function nameIsNotBuriedInAnotherTitle(listingTitle: string, gameTitle: string):
     const toks = seg.split(' ');
     const at = toks.findIndex((t) => hasToken(t, first));
     if (at === -1) continue;
-    const intruder = toks
-      .slice(0, at)
-      .some((t) => /^[a-zа-яё]{3,}$/i.test(t) && !STOPWORDS.has(t) && !BOILERPLATE_BEFORE.has(t));
+    const intruder = toks.slice(0, at).some(isContentWord);
     if (!intruder) return true; // found a segment where the name stands on its own
+  }
+  return false;
+}
+
+// A real word, as opposed to seller boilerplate, a number, or a short token.
+function isContentWord(t: string): boolean {
+  return /^[a-zа-яё]{3,}$/i.test(t) && !STOPWORDS.has(t) && !BOILERPLATE_BEFORE.has(t);
+}
+
+// Everything above, plus the edition and delivery vocabulary sellers wrap a
+// title in. Only the one-word-name rule uses this: that rule demands the name
+// stand alone, so it needs to recognise "DayZ Deluxe Edition" and "Palworld ROW
+// AUTO" as still being the game. Drawn from real listings — measured against the
+// scraped offers, not guessed.
+const PACKAGING_WORDS = new Set([
+  // edition / product naming
+  'edition', 'издание', 'издания', 'изданий', 'definitive', 'deluxe', 'делюкс',
+  'standard', 'стандарт', 'premium', 'премиум', 'ultimate', 'gold', 'золотое',
+  'platinum', 'complete', 'полное', 'полная', 'goty', 'digital', 'цифровая',
+  'standalone', 'enhanced', 'legacy', 'remastered', 'ремастер', 'upgrade',
+  // delivery / region blurb
+  'авто', 'автовыдача', 'автоактивация', 'моментально', 'мгновенно', 'instant',
+  'мир', 'весь', 'вся', 'все', 'страны', 'страна', 'регионы', 'регионов',
+  'любой', 'выбор', 'выбором', 'select', 'row', 'world', 'worldwide', 'код',
+  'коды', 'карты', 'картой', 'почта', 'почтой', 'доступ', 'полный', 'общий',
+  'бонус', 'бонусом', 'промокод', 'подарки', 'подарком', 'гарантия', 'гарантией',
+  'активация', 'активацией', 'ключом', 'аккаунтом', 'навсегда', 'forever',
+]);
+
+// Used only by the one-word-name rule — see `oneWordNameLeadsTitle`.
+function isSubstantiveWord(t: string): boolean {
+  return isContentWord(t) && !PACKAGING_WORDS.has(t);
+}
+
+/**
+ * Extra guard for one-word game names ("Rust", "Hades", "Terraria"), where any
+ * other game whose title merely contains the word looks like a match:
+ * "Cosmic Dust & Rust" and "Rust Bucket" are both their own games, not Rust.
+ *
+ * For these, the name has to lead the listing — the first thing the seller names
+ * that isn't boilerplate — and stand on its own within its segment. That does
+ * reject multi-game bundles ("NieR Replicant + HADES"), which do contain the
+ * game; the trade is deliberate, since showing a price for the wrong game is
+ * worse than missing a bundle.
+ */
+function oneWordNameLeadsTitle(listingTitle: string, gameTitle: string): boolean {
+  const toks = titleTokens(gameTitle);
+  if (toks.length !== 1) return true; // only ambiguous for single-word names
+  const name = toks[0];
+
+  for (const seg of segments(listingTitle)) {
+    const words = seg.split(' ');
+    if (!words.some((w) => hasToken(w, name))) {
+      if (words.every((w) => !isSubstantiveWord(w))) continue; // seller boilerplate
+      return false; // another game's name is announced first
+    }
+    // The name's own segment must hold nothing else of substance.
+    return words.every((w) => hasToken(w, name) || !isSubstantiveWord(w));
   }
   return false;
 }
@@ -259,6 +320,7 @@ export function isRelevant(
   if (!titleTokens(gameTitle).every((tok) => hasToken(norm, tok))) return false;
   if (!keepsNumberAdjacency(norm, gameTitle)) return false;
   if (!nameIsNotBuriedInAnotherTitle(listingTitle, gameTitle)) return false;
+  if (!oneWordNameLeadsTitle(listingTitle, gameTitle)) return false;
 
   // 2. Reject a different entry in the same series: the listing must not carry a
   //    sequel number the game doesn't (e.g. "Mafia III" for "Mafia").
