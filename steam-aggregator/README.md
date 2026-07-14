@@ -1,6 +1,6 @@
 # SteamPricesRU - Aggregator MVP
 
-SteamPricesRU is a price-comparison aggregator specifically tailored for the Russian market. It allows users to search for Steam games and compare prices across the official Steam Store (if available in the RU region) and third-party stores that sell Steam CD-keys and Gifts (such as Plati.market, Kupikod, and Steambuy).
+SteamPricesRU is a price-comparison aggregator specifically tailored for the Russian market. It allows users to search for Steam games and compare prices across the official Steam Store (if available in the RU region) and third-party stores that sell Steam CD-keys and Gifts (such as Plati.market, GGSel, Kupikod and Steambuy).
 
 ## Tech Stack
 
@@ -105,12 +105,29 @@ chasing the next false positive, so every rule is pinned by a real listing in
 npm run test:relevance
 ```
 
-> **Scraper status:** Plati.market, Steambuy, **Steampay**, and **GGSel** return
-> live offers. Steampay (JSON `/api/search`) and GGSel (`api.ggsel.com` Elastic
-> query) both expose clean APIs. The remaining catalogued stores are pending:
-> Kupikod's endpoint was retired (404), and igm.gg / Gabe Store / Zaka-Zaka are
-> JS-only storefronts (hashed-class SPAs or hidden search endpoints) that would
-> need dedicated, brittle integrations to scrape.
+> **Scraper status:** seven stores return live offers — Plati.market, Steambuy,
+> Steampay, GGSel, **Kupikod**, **igm.gg** and **Zaka-Zaka**.
+>
+> How each is read, since none of it is documented anywhere:
+>
+> | Store | Source | Notes |
+> |---|---|---|
+> | Plati.market | JSON `search.ashx` | Includes the seller's full description — the only reliable way to tell a shared account from a key |
+> | Steambuy | `window.initialCatalogData` in the page | Flags Steam-vs-GOG and game-vs-DLC itself |
+> | Steampay | JSON `/api/search` | |
+> | GGSel | `api.ggsel.com` Elastic query | |
+> | Kupikod | JSON `/backend/api/games?name=` | **Carries the Steam appId**, so it matches exactly instead of guessing from titles |
+> | igm.gg | RSC flight data in the page | No usable API; marks DLC itself |
+> | Zaka-Zaka | Server-rendered HTML | Search is on the path: `/search/ask/{q}/activation/steam/` |
+>
+> Gabe Store sits behind Yandex SmartCaptcha and is left alone. The Western
+> grey-market sites (G2A / Kinguin / Eneba / CDKeys …) remain catalogued but
+> unscraped, which is why the US region shows no reseller prices.
+>
+> Expect gaps rather than wrong data: Kupikod's search omits games it actually
+> sells (Hades has a live page it never returns), and Zaka-Zaka's ~1500-title
+> catalogue rarely holds the AAA games we track. A missing offer is the
+> acceptable failure; a wrong one isn't.
 
 ### 6. Keeping Data Fresh (Cron)
 
@@ -128,8 +145,7 @@ PRICE_CRON="0 */4 * * *" CATALOG_CRON="30 2 * * *" CRON_RUN_ON_START=true npm ru
 
 Run it on a machine that stays up (a small VPS/worker). Alternatives: a system
 crontab line calling `npm run sync`, or — for a serverless deploy — protected API
-routes triggered by a platform cron (though the Playwright scrapers are heavy and
-better suited to a persistent worker).
+routes triggered by a platform cron.
 
 ### 7. Running the Application
 
@@ -181,17 +197,24 @@ sites like G2A / Kinguin / Eneba are bot-protected and need dedicated integratio
 To add a store: add it to `stores.json`, reference it from the relevant regions,
 and — for live prices — implement its scraper and register it in `registry.ts`.
 
-> `registry.ts` imports Playwright-backed scrapers and must only be used by the
-> sync scripts. UI code reads catalog metadata from `src/lib/stores.ts` (pure,
-> no Playwright) instead.
+> UI code reads catalog metadata from `src/lib/stores.ts`, which is pure data
+> and imports no scrapers — keeping the scraping code out of the client bundle.
 
 ### Currency
 
-Reseller offers are stored in **RUB** (the resellers price in rubles). For
-non-RU regions they are converted to the local currency at request time using
-live RUB-based rates (`src/lib/currency.ts`, cached 6h), and shown with a `≈`
-prefix to signal an estimate. The official Steam price already comes back in the
-region's own currency from the Steam API.
+An offer stores the seller's own amount and `currency`, plus `priceRub` —
+that amount normalised to RUB at write time (`src/lib/currency.ts`, rates cached
+6h).
+
+Two columns, because they answer different questions. Display has to show what
+the seller actually charges; ranking has to compare stores against each other,
+and `MIN(currentPrice)` across mixed currencies is meaningless. So **every
+ranking reads `priceRub`, every display reads `currentPrice` + `currency`.**
+
+Converted amounts are shown with a `≈` prefix; a price already in the visitor's
+currency is shown exactly. An amount with no FX rate is skipped rather than
+stored — a silent identity conversion is how prices quietly go wrong. The
+official Steam price already arrives in the region's own currency from Steam.
 
 ---
 
@@ -205,9 +228,9 @@ region's own currency from the Steam API.
 *   `src/config/regions.json`: Per-country store, currency, and Steam storefront configuration.
 *   `src/config/stores.json`: Master reseller catalog (name, URL, backing scraper).
 *   `src/lib/region.ts`: Resolves the visitor's region from header/cookie/default.
-*   `src/lib/stores.ts`: Pure store-catalog metadata for UI code (no Playwright).
+*   `src/lib/stores.ts`: Pure store-catalog metadata for UI code (imports no scrapers).
 *   `src/lib/currency.ts`: RUB→local currency conversion for reseller prices.
-*   `src/lib/scraping/`: Web scrapers (Playwright) and the store→scraper `registry.ts`.
+*   `src/lib/scraping/`: One `fetch`-based scraper per store, plus the store→scraper `registry.ts`.
 *   `src/scripts/`: Data pipeline — `seed`, `discover-games`, `enrich-games`, `sync-prices`, and the `cron` scheduler.
 
 ## Architecture Notes
