@@ -21,9 +21,8 @@ export type ScrapeFn = (query: string) => Promise<ScrapedOffer[]>;
 // catalogued and shown in coverage, but with no live offers until a scraper
 // is built. Kupikod is intentionally pending — its endpoint was retired.
 //
-// NOTE: this module imports Playwright-backed scrapers, so it must only be
-// imported by the sync scripts — never by the Next app. UI code that needs
-// catalog metadata should import from `@/lib/stores` instead.
+// All scrapers are plain `fetch` (no Playwright), so this is safe to import
+// from the Next app / route handlers for on-demand scraping.
 const SCRAPERS: Record<string, ScrapeFn> = {
   plati: scrapePlati,
   steambuy: scrapeSteambuy,

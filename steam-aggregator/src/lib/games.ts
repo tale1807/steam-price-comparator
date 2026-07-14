@@ -1,0 +1,113 @@
+import type { Game } from '@prisma/client';
+import { prisma } from './db/prisma';
+import { scrapeGameOffers } from './scraping/scrape-all';
+
+const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
+const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&reg;|&trade;|&copy;/g, '');
+}
+
+export function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/['’:]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** Create (or update the title of) a game from a Steam appId. Idempotent. */
+export async function ensureGame(appId: number, name: string): Promise<Game> {
+  const existing = await prisma.game.findUnique({ where: { steamAppId: appId } });
+  if (existing) return existing;
+
+  let slug = slugify(name);
+  const clash = await prisma.game.findUnique({ where: { slug } });
+  if (clash) slug = `${slug}-${appId}`;
+
+  return prisma.game.create({
+    data: { steamAppId: appId, title: name, slug, headerImage: CDN_HEADER(appId) },
+  });
+}
+
+/** Fill in artwork + description from Steam if we don't have them yet. */
+export async function ensureEnriched(game: Game): Promise<Game> {
+  if (game.description) return game; // already enriched
+  try {
+    const res = await fetch(
+      `https://store.steampowered.com/api/appdetails?appids=${game.steamAppId}&l=en&filters=basic`,
+      { headers: { 'User-Agent': UA }, next: { revalidate: 86400 } }
+    );
+    const data = await res.json();
+    const app = data?.[game.steamAppId.toString()];
+    if (app?.success && app.data) {
+      return prisma.game.update({
+        where: { id: game.id },
+        data: {
+          headerImage: app.data.header_image || CDN_HEADER(game.steamAppId),
+          description: app.data.short_description ? decodeEntities(app.data.short_description) : game.description,
+        },
+      });
+    }
+  } catch {
+    /* keep whatever we have */
+  }
+  return game;
+}
+
+/**
+ * Scrape live marketplaces for a game and cache the offers — but only if the
+ * cached offers are missing or older than the TTL. Keeps repeat visits instant
+ * while the first visit (or a stale one) refreshes from the stores.
+ */
+export async function ensureFreshOffers(game: Game): Promise<void> {
+  const newest = await prisma.offer.findFirst({
+    where: { gameId: game.id },
+    orderBy: { lastVerifiedAt: 'desc' },
+    select: { lastVerifiedAt: true },
+  });
+  if (newest && Date.now() - newest.lastVerifiedAt.getTime() < OFFER_TTL_MS) return;
+
+  const stores = await prisma.store.findMany();
+  const storeId = new Map(stores.map((s) => [s.name, s.id]));
+
+  const perStore = await scrapeGameOffers(game.title);
+  for (const { storeName, offers } of perStore) {
+    const sid = storeId.get(storeName);
+    if (!sid) continue;
+    for (const offer of offers) {
+      await prisma.offer.upsert({
+        where: { url: offer.url },
+        update: {
+          title: offer.title,
+          currentPrice: offer.currentPrice,
+          originalPrice: offer.originalPrice,
+          discountPercent: offer.discountPercent,
+          isAvailable: true,
+          lastVerifiedAt: new Date(),
+        },
+        create: {
+          gameId: game.id,
+          storeId: sid,
+          url: offer.url,
+          title: offer.title,
+          currentPrice: offer.currentPrice,
+          originalPrice: offer.originalPrice,
+          discountPercent: offer.discountPercent,
+          region: offer.region,
+          type: offer.type,
+        },
+      });
+    }
+  }
+}

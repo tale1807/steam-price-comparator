@@ -44,7 +44,7 @@ export default async function Home() {
           Find the Best Price for Steam Games
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-          Compare prices across Plati, Steambuy, Kupikod, and official Steam (if available in RU).
+          Search any Steam game and compare keys, gifts and account rentals across resellers in your region — plus the official Steam price.
         </p>
       </div>
 

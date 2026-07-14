@@ -22,6 +22,8 @@ const NON_GAME_MARKERS = [
   'random key', 'рандом', 'mystery',
   // Russian-language in-game currency / items / boosting (common on GGSel/Plati)
   'суперкредит', 'по коду', 'образц', 'медали', 'опыт по', 'кредиты по', 'донат',
+  // Companion products that share a game's name but aren't the game
+  'final hours', 'soundtrack', 'саундтрек', 'artbook', 'artbук', 'ost ',
 ];
 
 // Add-on / expansion indicators…
@@ -113,6 +115,9 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
 
   // 3. Reject non-game products (currency, boosting, gift cards, …).
   if (NON_GAME_MARKERS.some((m) => norm.includes(m))) return false;
+
+  // 3b. Reject multi-game bundles ("… + 35 games", "40 в 1").
+  if (/\d{2,}\s*(games|игр)|\b\d+\s*(в\s*1|in\s*1)\b/.test(norm)) return false;
 
   // 4. Reject standalone DLC/expansions, but keep full editions and
   //    base-game + DLC bundles.

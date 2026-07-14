@@ -1,4 +1,3 @@
-import { launchScraper, closeScraper } from './scraper';
 import { isRelevant, isSteamListing, classifyType, classifyRegion } from './relevance';
 
 interface ScrapedOffer {
@@ -11,30 +10,34 @@ interface ScrapedOffer {
   type: string;
 }
 
-async function fetchPlatiItems(page: any, query: string): Promise<any[]> {
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+async function fetchPlatiItems(query: string): Promise<any[]> {
   const url = `https://plati.io/api/search.ashx?query=${encodeURIComponent(query)}&response=json`;
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  const content = await page.textContent('body');
-  if (!content) return [];
   try {
-    const json = JSON.parse(content);
+    const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
+    if (!res.ok) return [];
+    const json = JSON.parse(await res.text());
     return Array.isArray(json?.items) ? json.items : [];
   } catch {
     return [];
   }
 }
 
+/**
+ * Plati.market (Digiseller) exposes a JSON search API. Prices are in RUB
+ * (`price_rur`). Two passes — the plain title and an account-focused query —
+ * since account rentals rarely surface in the default search but are often the
+ * cheapest option.
+ */
 export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> {
-  const { browser, page } = await launchScraper();
   const byType: Record<string, ScrapedOffer[]> = { KEY: [], GIFT: [], ACCOUNT: [] };
 
   try {
-    // Two passes: the plain title (mostly keys/gifts) and an account-focused
-    // query, since account rentals rarely surface in the default search but are
-    // often the cheapest option.
     const rawItems = [
-      ...(await fetchPlatiItems(page, searchQuery)),
-      ...(await fetchPlatiItems(page, `${searchQuery} аккаунт`)),
+      ...(await fetchPlatiItems(searchQuery)),
+      ...(await fetchPlatiItems(`${searchQuery} аккаунт`)),
     ];
 
     const seen = new Set<string>();
@@ -43,8 +46,8 @@ export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> 
       const title = rawTitle.toLowerCase();
 
       if (!item.url || seen.has(item.url)) continue;
-      if (!isSteamListing(rawTitle)) continue;        // Steam PC only
-      if (!isRelevant(rawTitle, searchQuery)) continue; // right game, not DLC/currency
+      if (!isSteamListing(rawTitle)) continue;          // Steam PC only
+      if (!isRelevant(rawTitle, searchQuery)) continue; // right game, not DLC/currency/wrong sequel
 
       const currentPrice = item.price_rur;
       if (!currentPrice) continue;
@@ -61,12 +64,9 @@ export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> 
     }
   } catch (error) {
     console.error('Plati scraping failed:', error);
-  } finally {
-    await closeScraper(browser);
   }
 
-  // Keep the 5 cheapest of each type so every section (Keys/Gifts/Accounts)
-  // has something to show instead of being crowded out by the cheapest type.
+  // Keep the 5 cheapest of each type so every section has something to show.
   return Object.values(byType).flatMap((offers) =>
     offers.sort((a, b) => a.currentPrice - b.currentPrice).slice(0, 5)
   );
