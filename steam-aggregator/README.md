@@ -32,9 +32,10 @@ npm install
 
 ### 3. Database Setup
 
-This MVP uses a local SQLite database file named `dev.db`.
+This MVP uses a local SQLite database file named `dev.db`. It is **not** in git —
+it's a cache that the pipeline below rebuilds, so each checkout starts empty.
 
-To apply the database schema, run the Prisma migration:
+To create it and apply the schema, run the Prisma migration:
 
 ```bash
 npx prisma migrate dev

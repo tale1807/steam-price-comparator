@@ -34,10 +34,25 @@ type OfferWithStore = {
   store: { name: string };
 };
 
+// Prices are only ever compared within a section: a rental is temporary access
+// to someone else's account, so it isn't the same purchase as a key you keep.
 const SECTIONS: { type: string; label: string; blurb: string }[] = [
-  { type: "KEY", label: "Steam Keys", blurb: "A key you activate on your own Steam account." },
-  { type: "GIFT", label: "Steam Gifts", blurb: "Sent as a Steam gift that you accept." },
-  { type: "ACCOUNT", label: "Accounts & Rentals", blurb: "Play on a shared/rented account — usually cheapest." },
+  {
+    type: "KEY",
+    label: "Steam Keys",
+    blurb: "A key you activate on your own Steam account. The game stays yours.",
+  },
+  {
+    type: "GIFT",
+    label: "Steam Gifts",
+    blurb: "Sent as a Steam gift that you accept. The game stays yours.",
+  },
+  {
+    type: "ACCOUNT",
+    label: "Accounts & Rentals",
+    blurb:
+      "Temporary access to a shared account. Much cheaper, but you don't own the game and can lose access — check the seller's terms.",
+  },
 ];
 
 function OfferSection({

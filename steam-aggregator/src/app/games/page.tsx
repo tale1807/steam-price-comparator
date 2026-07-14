@@ -42,9 +42,13 @@ export default async function GamesPage({
     }),
   ]);
 
-  // Cheapest live offer per game, limited to stores that serve this region.
+  // Cheapest live offer per game and per type, limited to stores that serve this
+  // region. Split by type on purpose: an account rental is temporary shared
+  // access, so pricing it against a key you own forever isn't a comparison —
+  // and rentals are cheaper almost every time, so a single "from" number would
+  // be a rental for most games.
   const cheapest = await prisma.offer.groupBy({
-    by: ["gameId"],
+    by: ["gameId", "type"],
     where: {
       gameId: { in: games.map((g) => g.id) },
       isAvailable: true,
@@ -52,7 +56,16 @@ export default async function GamesPage({
     },
     _min: { currentPrice: true },
   });
-  const priceByGame = new Map(cheapest.map((c) => [c.gameId, c._min.currentPrice]));
+
+  const ownPrice = new Map<string, number>();
+  const rentPrice = new Map<string, number>();
+  for (const row of cheapest) {
+    const price = row._min.currentPrice;
+    if (price == null) continue;
+    const target = row.type === "ACCOUNT" ? rentPrice : ownPrice;
+    const current = target.get(row.gameId);
+    if (current == null || price < current) target.set(row.gameId, price);
+  }
 
   const rates = await getRubRates();
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
@@ -62,8 +75,9 @@ export default async function GamesPage({
       <div className="space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">All Games</h1>
         <p className="text-muted-foreground">
-          {total} {total === 1 ? "game" : "games"} tracked. Prices shown are the cheapest reseller
-          offer for {region.flag} {region.label}. Can&apos;t find one?{" "}
+          {total} {total === 1 ? "game" : "games"} tracked, priced for {region.flag} {region.label}.
+          &ldquo;To own&rdquo; is the cheapest key or gift; renting an account is cheaper but only
+          gives you temporary access to a shared account. Can&apos;t find a game?{" "}
           <Link href="/" className="underline underline-offset-4 hover:text-foreground">
             Search any Steam game
           </Link>{" "}
@@ -93,7 +107,8 @@ export default async function GamesPage({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {games.map((game) => {
-            const min = priceByGame.get(game.id);
+            const own = ownPrice.get(game.id);
+            const rent = rentPrice.get(game.id);
             return (
               <Link key={game.id} href={`/game/${game.slug}`}>
                 <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full overflow-hidden pt-0">
@@ -109,13 +124,24 @@ export default async function GamesPage({
                   )}
                   <CardHeader className="pb-4 space-y-1">
                     <CardTitle className="text-base line-clamp-1">{game.title}</CardTitle>
-                    <div className="text-sm">
-                      {min != null ? (
-                        <span className="font-semibold text-green-500">
-                          from {formatRegionalPrice(min, region.currency, rates)}
-                        </span>
+                    <div className="text-sm space-y-0.5">
+                      {own != null ? (
+                        <div>
+                          <span className="font-semibold text-green-500">
+                            from {formatRegionalPrice(own, region.currency, rates)}
+                          </span>
+                          <span className="text-muted-foreground"> to own</span>
+                        </div>
+                      ) : rent == null ? (
+                        <div className="text-muted-foreground">No prices yet</div>
                       ) : (
-                        <span className="text-muted-foreground">No prices yet</span>
+                        <div className="text-muted-foreground">No keys or gifts</div>
+                      )}
+                      {rent != null && (
+                        <div className="text-muted-foreground">
+                          or rent an account from{" "}
+                          {formatRegionalPrice(rent, region.currency, rates)}
+                        </div>
                       )}
                     </div>
                   </CardHeader>
