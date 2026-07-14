@@ -30,7 +30,7 @@ async function appDetails(appId: number, cc?: string) {
   }
 }
 
-async function main() {
+export async function enrichGames() {
   const games = await prisma.game.findMany();
   console.log(`Enriching ${games.length} games from the Steam API...`);
 
@@ -56,4 +56,6 @@ async function main() {
   console.log('Enrichment complete.');
 }
 
-main().finally(() => prisma.$disconnect());
+if (require.main === module) {
+  enrichGames().finally(() => prisma.$disconnect());
+}
