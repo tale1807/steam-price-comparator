@@ -29,7 +29,7 @@
     {
       "name": "Zaka-Zaka",
       "url": "https://zaka-zaka.com",
-      "scraper": null
+      "scraper": "zakazaka"
     },
     {
       "name": "Gabe Store",
