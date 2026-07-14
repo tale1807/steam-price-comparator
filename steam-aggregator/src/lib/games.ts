@@ -1,6 +1,7 @@
 import type { Game } from '@prisma/client';
 import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
+import { parseDlcNames } from './dlc-names';
 
 const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
 const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
@@ -16,17 +17,6 @@ function decodeEntities(s: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&nbsp;/g, ' ')
     .replace(/&reg;|&trade;|&copy;/g, '');
-}
-
-/** `Game.dlcNames` is a JSON array; tolerate null/garbage rather than throw. */
-export function parseDlcNames(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((n): n is string => typeof n === 'string') : [];
-  } catch {
-    return [];
-  }
 }
 
 export function slugify(name: string): string {

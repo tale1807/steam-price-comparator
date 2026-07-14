@@ -1,6 +1,6 @@
 import { prisma } from '../lib/db/prisma';
 import { getStoreCatalog, getScraperForStore } from '../lib/scraping/registry';
-import { parseDlcNames } from '../lib/games';
+import { parseDlcNames } from '../lib/dlc-names';
 
 async function updateOffersForGame(game: any, storesByName: Map<string, { id: string }>) {
   console.log(`\nSyncing prices for: ${game.title}`);
