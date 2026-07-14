@@ -167,6 +167,7 @@ region's own currency from the Steam API.
 
 *   `prisma/schema.prisma`: Contains the database schema models (Game, Store, Offer, PriceHistory).
 *   `src/app/page.tsx`: The homepage displaying the search bar and Hot Deals.
+*   `src/app/games/page.tsx`: Browse all tracked games with their cheapest regional price.
 *   `src/app/game/[slug]/page.tsx`: The game details page showing the price comparison table.
 *   `src/app/api/`: Contains backend API routes (e.g., `/api/search`).
 *   `src/config/regions.json`: Per-country store, currency, and Steam storefront configuration.
@@ -179,6 +180,7 @@ region's own currency from the Steam API.
 
 ## Architecture Notes
 
-*   **Search any game (on demand):** The search box queries Steam's `storesearch` endpoint, so you can look up *any* Steam game — not just pre-seeded ones. Results are created in the DB on click (`src/lib/games.ts`), and the game page enriches metadata + scrapes live prices on first visit, caching offers for 6h (see `ensureGame` / `ensureEnriched` / `ensureFreshOffers`). Prices stream in via React Suspense so the page header renders instantly.
+*   **Search any game (on demand):** The search box queries Steam's `storesearch` endpoint, so you can look up *any* Steam game — not just pre-seeded ones. Search itself writes nothing to the DB; a game is created only when the user opens a result (`POST /api/games/resolve` → `ensureGame`), which keeps the tracked catalog free of search noise like demos and soundtracks. The game page then enriches metadata + scrapes live prices on first visit, caching offers for 6h (see `ensureEnriched` / `ensureFreshOffers`). Prices stream in via React Suspense so the page header renders instantly.
+*   **All games page (`/games`):** Browse every tracked game with its cheapest reseller price in the visitor's region, plus a name filter and pagination.
 *   **SEO & SSR:** Game detail pages are Next.js Server Components rendered on the server, so full HTML content is available to search engine bots.
 *   **Scraping Constraints:** All scrapers are plain `fetch` against JSON APIs or embedded page data (no Playwright/proxies), which keeps them light enough to run inside a request. The same anti-bot caveat applies at scale — heavy production use would want caching/proxies.

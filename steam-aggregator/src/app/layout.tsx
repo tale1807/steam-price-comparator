@@ -25,9 +25,17 @@ export default function RootLayout({
       <body className={`${inter.className} min-h-screen bg-background text-foreground`}>
         <div className="flex flex-col min-h-screen">
           <header className="border-b px-6 py-4 flex items-center justify-between">
-            <Link href="/" className="font-bold text-xl tracking-tight">
-              SteamPrices<span className="text-primary">RU</span>
-            </Link>
+            <div className="flex items-center gap-6">
+              <Link href="/" className="font-bold text-xl tracking-tight">
+                SteamPrices<span className="text-primary">RU</span>
+              </Link>
+              <Link
+                href="/games"
+                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                All games
+              </Link>
+            </div>
             <RegionSwitcher regions={regions} current={region.code} />
           </header>
           <main className="flex-1 max-w-5xl mx-auto w-full p-6">

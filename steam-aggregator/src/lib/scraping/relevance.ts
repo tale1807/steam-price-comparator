@@ -49,6 +49,19 @@ const QUANTITY_AFTER = new Set([
   'copies', 'копий', 'копии',
 ]);
 
+// Words that may legitimately sit in front of the game's name in a listing —
+// seller boilerplate rather than part of another game's title.
+const BOILERPLATE_BEFORE = new Set([
+  'buy', 'купить', 'steam', 'стим', 'gift', 'гифт', 'подарок', 'key', 'keys',
+  'ключ', 'account', 'аккаунт', 'акк', 'аренда', 'rent', 'rental', 'offline',
+  'оффлайн', 'online', 'онлайн', 'new', 'новый', 'all', 'regions', 'region',
+  'регион', 'global', 'глобал', 'russia', 'россия', 'rus', 'cis', 'снг',
+  'autodelivery', 'auto', 'delivery', 'доставка', 'автодоставка', 'license',
+  'лицензия', 'sale', 'скидка', 'discount', 'best', 'лучший', 'game', 'games',
+  'игра', 'игры', 'для', 'pc', 'пк', 'free', 'бесплатно', 'lifetime', 'навсегда',
+  'warranty', 'гарантия', 'guard', 'mail', 'почта', 'нет', 'без', 'with',
+]);
+
 function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -125,6 +138,42 @@ function sequelNumbers(title: string): Set<number> {
   return nums;
 }
 
+/**
+ * Split a listing on punctuation/emoji, which sellers use to separate the game
+ * name from their own boilerplate ("⭐ All Regions ⭐ Hades | Steam Gift").
+ * Spaces are kept, so each piece is a run of plain words.
+ */
+function segments(listingTitle: string): string[] {
+  return listingTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё ]+/gi, '|')
+    .split('|')
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+/**
+ * Guard for short/generic names: a listing for a *different* game that merely
+ * contains the word ("Orpheus: Echo of Hades" for "Hades") has real words in
+ * front of the name inside the same punctuation-delimited segment. Seller
+ * boilerplate ("Steam Gift Russia — Hades") does not.
+ */
+function nameIsNotBuriedInAnotherTitle(listingTitle: string, gameTitle: string): boolean {
+  const first = titleTokens(gameTitle)[0];
+  if (!first) return true;
+
+  for (const seg of segments(listingTitle)) {
+    const toks = seg.split(' ');
+    const at = toks.findIndex((t) => hasToken(t, first));
+    if (at === -1) continue;
+    const intruder = toks
+      .slice(0, at)
+      .some((t) => /^[a-zа-яё]{3,}$/i.test(t) && !STOPWORDS.has(t) && !BOILERPLATE_BEFORE.has(t));
+    if (!intruder) return true; // found a segment where the name stands on its own
+  }
+  return false;
+}
+
 export function isSteamListing(listingTitle: string): boolean {
   const norm = normalize(listingTitle);
   return !NON_STEAM_MARKERS.some((m) => norm.includes(m));
@@ -137,6 +186,7 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
   //    number must still sit right after the word it belongs to.
   if (!titleTokens(gameTitle).every((tok) => hasToken(norm, tok))) return false;
   if (!keepsNumberAdjacency(norm, gameTitle)) return false;
+  if (!nameIsNotBuriedInAnotherTitle(listingTitle, gameTitle)) return false;
 
   // 2. Reject a different entry in the same series: the listing must not carry a
   //    sequel number the game doesn't (e.g. "Mafia III" for "Mafia").
