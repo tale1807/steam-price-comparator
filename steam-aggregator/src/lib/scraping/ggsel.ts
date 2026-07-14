@@ -55,7 +55,7 @@ export async function scrapeGgsel(searchQuery: string): Promise<ScrapedOffer[]> 
       if (!price || Number.isNaN(price)) continue;
 
       results.push({
-        url: `https://ggsel.net/catalog/${it.url}`,
+        url: `https://ggsel.net/catalog/product/${it.url}`,
         title,
         currentPrice: price,
         region: classifyRegion(title),

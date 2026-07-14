@@ -1,5 +1,4 @@
-import { launchScraper, closeScraper } from './scraper';
-import { isRelevant, isSteamListing } from './relevance';
+import { isRelevant, classifyType, classifyRegion } from './relevance';
 
 interface ScrapedOffer {
   url: string;
@@ -11,84 +10,80 @@ interface ScrapedOffer {
   type: string;
 }
 
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+interface SteambuyItem {
+  title: string;
+  price: number;
+  price_rrc?: number;
+  activation?: string;   // e.g. "Steam", "GOG"
+  category?: string;     // e.g. "games", "dlc"
+  is_gift?: boolean;
+  nal?: number;          // stock
+  url?: string;
+}
+
+/**
+ * Steambuy renders its catalog from a `window.initialCatalogData` JSON blob in
+ * the search page HTML. Parsing that is far more reliable than scraping the DOM:
+ * it carries the real `activation` (Steam vs GOG), `category` (games vs dlc),
+ * `is_gift`, and per-currency prices — so we can drop GOG keys and DLC listings
+ * cleanly. No Playwright needed.
+ */
 export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[]> {
-  const { browser, page } = await launchScraper();
   const results: ScrapedOffer[] = [];
-
   try {
-    const encodedQuery = encodeURIComponent(searchQuery);
-    const url = `https://steambuy.com/catalog/?q=${encodedQuery}`;
-
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-
-    const items = await page.$$eval('.product-item', els => {
-        return els.map(el => {
-            const title = el.querySelector('.product-item__title')?.textContent?.trim() || "";
-            const priceText = el.querySelector('.product-item__cost')?.textContent?.trim() || "";
-            // The card itself is a <div>; the real link is the inner image/title anchor.
-            const href = el.querySelector('a[href]')?.getAttribute('href') || "";
-            return { title, priceText, href };
-        });
+    const res = await fetch(`https://steambuy.com/catalog/?q=${encodeURIComponent(searchQuery)}`, {
+      headers: { 'User-Agent': UA, 'Accept': 'text/html' },
     });
+    if (!res.ok) return results;
+    const html = await res.text();
 
-    for (const item of items) {
-        if (!item.title || !item.priceText || item.priceText.includes('скоро')) continue; // Skip unavailable/coming soon
+    const match = html.match(/window\.initialCatalogData\s*=\s*(\{[\s\S]*?\});/);
+    if (!match) return results;
 
-        const titleLower = item.title.toLowerCase();
-
-        // Relevance: right game, Steam PC, not DLC/currency/wrong sequel.
-        if (!isSteamListing(item.title)) continue;
-        if (!isRelevant(item.title, searchQuery)) continue;
-
-        let currentPrice = 0;
-        let originalPrice = undefined;
-
-        // Parse price text like "2669 р\n 999 р" or just "939 р"
-        const numbers = item.priceText.replace(/р/g, '').trim().split(/\s+/).map(n => parseInt(n)).filter(n => !isNaN(n));
-
-        if (numbers.length === 1) {
-            currentPrice = numbers[0];
-        } else if (numbers.length >= 2) {
-            originalPrice = Math.max(...numbers);
-            currentPrice = Math.min(...numbers);
-        }
-
-        if (currentPrice === 0) continue;
-
-        // Steambuy primarily sells keys for RU/CIS.
-        // We will default to RU KEY unless title says otherwise.
-        let region = "RU";
-        let type = "KEY";
-
-        if (titleLower.includes('global') || titleLower.includes('row')) region = "GLOBAL";
-        if (titleLower.includes('cis') || titleLower.includes('снг')) region = "CIS";
-        if (titleLower.includes('gift') || titleLower.includes('гифт')) type = "GIFT";
-        if (titleLower.includes('account') || titleLower.includes('аккаунт') || titleLower.includes('аренда')) type = "ACCOUNT";
-
-        let discountPercent = undefined;
-        if (originalPrice && originalPrice > currentPrice) {
-            discountPercent = Math.round(((originalPrice - currentPrice) / originalPrice) * 100);
-        }
-
-        const fullUrl = item.href.startsWith('http') ? item.href : `https://steambuy.com${item.href}`;
-
-        results.push({
-            url: fullUrl,
-            title: item.title,
-            currentPrice,
-            originalPrice,
-            discountPercent,
-            region,
-            type
-        });
+    let items: SteambuyItem[] = [];
+    try {
+      items = (JSON.parse(match[1]).items ?? []) as SteambuyItem[];
+    } catch {
+      return results;
     }
 
+    for (const item of items) {
+      const title = (item.title || '').trim();
+      if (!title || !item.url) continue;
+
+      // Steam PC games only — no GOG/other activations, no DLC/soundtracks.
+      if ((item.activation || '').toLowerCase() !== 'steam') continue;
+      if ((item.category || 'games').toLowerCase() !== 'games') continue;
+      if (item.nal !== undefined && item.nal <= 0) continue;
+      if (!isRelevant(title, searchQuery)) continue;
+
+      const currentPrice = Number(item.price);
+      if (!currentPrice || Number.isNaN(currentPrice)) continue;
+
+      const originalPrice = item.price_rrc && item.price_rrc > currentPrice ? item.price_rrc : undefined;
+      const discountPercent = originalPrice
+        ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100)
+        : undefined;
+
+      const type = item.is_gift ? 'GIFT' : classifyType(title);
+      const fullUrl = item.url.startsWith('http') ? item.url : `https://steambuy.com${item.url}`;
+
+      results.push({
+        url: fullUrl,
+        title,
+        currentPrice,
+        originalPrice,
+        discountPercent,
+        region: classifyRegion(title),
+        type,
+      });
+    }
   } catch (error) {
-     console.error("Steambuy scraping failed:", error);
-  } finally {
-     await closeScraper(browser);
+    console.error('Steambuy scraping failed:', error);
   }
 
-  // Sort by price and take top 5
-  return results.sort((a, b) => a.currentPrice - b.currentPrice).slice(0, 5);
+  return results.sort((a, b) => a.currentPrice - b.currentPrice).slice(0, 10);
 }
