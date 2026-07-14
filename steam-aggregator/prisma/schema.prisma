@@ -21,6 +21,11 @@ model Game {
   isAvailableInRu   Boolean  @default(true)
   steamPriceRu      Float?
 
+  // JSON array of this game's DLC names, straight from Steam's `dlc` list.
+  // Cached because resellers sell DLC under names that never say "DLC"
+  // ("Cities: Skylines - Campus Radio"), and only Steam knows which is which.
+  dlcNames          String?
+
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

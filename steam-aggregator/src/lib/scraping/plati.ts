@@ -1,4 +1,9 @@
-import { isRelevant, isSteamListing, classifyType, classifyRegion } from './relevance';
+import {
+  isRelevant,
+  isSteamListingWithDescription,
+  classifyTypeWithDescription,
+  classifyRegion,
+} from './relevance';
 
 interface ScrapedOffer {
   url: string;
@@ -31,7 +36,10 @@ async function fetchPlatiItems(query: string): Promise<any[]> {
  * since account rentals rarely surface in the default search but are often the
  * cheapest option.
  */
-export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> {
+export async function scrapePlati(
+  searchQuery: string,
+  dlcNames: string[] = []
+): Promise<ScrapedOffer[]> {
   const byType: Record<string, ScrapedOffer[]> = { KEY: [], GIFT: [], ACCOUNT: [] };
 
   try {
@@ -46,14 +54,16 @@ export async function scrapePlati(searchQuery: string): Promise<ScrapedOffer[]> 
       const title = rawTitle.toLowerCase();
 
       if (!item.url || seen.has(item.url)) continue;
-      if (!isSteamListing(rawTitle)) continue;          // Steam PC only
-      if (!isRelevant(rawTitle, searchQuery)) continue; // right game, not DLC/currency/wrong sequel
+      if (!isSteamListingWithDescription(rawTitle, item.description)) continue; // Steam PC only
+      if (!isRelevant(rawTitle, searchQuery, dlcNames)) continue; // right game, not DLC/currency/wrong sequel
 
       const currentPrice = item.price_rur;
       if (!currentPrice) continue;
 
       seen.add(item.url);
-      const type = classifyType(title);
+      // Plati's search response carries the seller's full description, which
+      // names the product type far more reliably than the title does.
+      const type = classifyTypeWithDescription(title, item.description);
       (byType[type] ??= []).push({
         url: item.url,
         title: rawTitle,

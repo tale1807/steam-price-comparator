@@ -46,32 +46,63 @@ The data pipeline has four steps, each exposed as an npm script:
 
 ```bash
 npm run seed       # 1. Seed the store catalog (src/config/stores.json)
-npm run discover   # 2. Add ~35 popular games from Steam (src/scripts/discover-games.ts)
-npm run enrich     # 3. Backfill artwork, descriptions, RU availability & price
-npm run sync       # 4. Scrape live marketplaces and upsert offers (needs Chromium, see below)
+npm run discover   # 2. Add ~90 popular paid games from Steam (src/scripts/discover-games.ts)
+npm run enrich     # 3. Backfill artwork, descriptions, RU availability/price & DLC names
+npm run sync       # 4. Scrape live marketplaces and upsert offers
 ```
 
 - **discover** pulls a curated list of popular game appIds and writes each game's
-  canonical Steam name/slug. To add more games, extend `POPULAR_APP_IDS` in
-  `src/scripts/discover-games.ts`.
+  canonical Steam name/slug. The list was generated from SteamSpy's
+  most-played chart filtered to paid `type: "game"` entries (free-to-play titles
+  are dropped — resellers have nothing to sell for them). To add more games,
+  extend `POPULAR_APP_IDS` in `src/scripts/discover-games.ts`.
 - **enrich** sets **RU availability and price from Steam's `cc=ru` storefront**
   rather than hardcoding it (most paid titles are no longer purchasable on Steam
-  RU, so this is usually `false`).
+  RU, so this is usually `false`). It also caches each game's **DLC names** from
+  Steam's `dlc` list into `Game.dlcNames` — see *Filtering* below. That is one
+  request per DLC (76 for Cities: Skylines alone), so it only runs for games that
+  don't have a list yet; delete the column value to force a refresh.
 
 ### 5. Fetching Real Prices (Live Scrape)
 
-Prices come from the scrapers driven by `sync`. Install the Playwright browser
-binary once, then run a sync:
+Prices come from the scrapers driven by `sync`. They are plain `fetch` against
+JSON APIs — no browser binary needed:
 
 ```bash
-npx playwright install chromium   # one-time
-npm run sync                       # scrape all live stores for every game
+npm run sync   # scrape all live stores for every game
 ```
 
 Offers are classified into three types — **KEY**, **GIFT**, and **ACCOUNT**
 (shared/rented accounts, often the cheapest) — and the game page groups them into
-separate sections. The scrapers filter out non-Steam listings (Xbox / PS / GOG /
-Epic) and non-game noise (currency, DLC, boosting) so results stay relevant.
+separate sections.
+
+#### Filtering (`src/lib/scraping/relevance.ts`)
+
+Reseller titles are hostile input: emoji, SEO keyword stuffing, mixed
+RU/EN, and add-ons priced like the base game. The rules that keep a section
+honest, and why each exists:
+
+- **Wrong game.** Titles must match on word boundaries ("Portal 2" ≠ "Grand
+  Emprise 2: **Portals** Apart"), a title's number must stay next to its word
+  ("Half-Life **2** + … + Portal" isn't Portal 2), and a short name buried behind
+  real words is a different game ("Orpheus: Echo of **Hades**").
+- **Named DLC.** Steam DLC are named after the base game with a suffix and never
+  say "DLC" — "Cyberpunk 2077: Phantom Liberty", "Cities: Skylines - Campus
+  Radio". No keyword can catch these, so we compare against **Steam's own DLC
+  list** cached in `Game.dlcNames`. Listings that say the base game is bundled in
+  ("+ ALL DLC", "GOTY") are kept.
+- **Seller descriptions.** Where a store returns one (Plati does), it beats the
+  title: it says outright "вы покупаете общий STEAM аккаунт" (an account, not a
+  key) or reveals a non-Steam product ("данные от аккаунта Microsoft Store").
+- **Not the game.** Currency, boosting, soundtracks, and cheat software.
+
+These are heuristics over messy real-world text and are easy to regress while
+chasing the next false positive, so every rule is pinned by a real listing in
+`npm run test:relevance` (no test framework needed):
+
+```bash
+npm run test:relevance
+```
 
 > **Scraper status:** Plati.market, Steambuy, **Steampay**, and **GGSel** return
 > live offers. Steampay (JSON `/api/search`) and GGSel (`api.ggsel.com` Elastic

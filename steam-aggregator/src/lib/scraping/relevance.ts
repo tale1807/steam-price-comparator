@@ -24,14 +24,22 @@ const NON_GAME_MARKERS = [
   'суперкредит', 'по коду', 'образц', 'медали', 'опыт по', 'кредиты по', 'донат',
   // Companion products that share a game's name but aren't the game
   'final hours', 'soundtrack', 'саундтрек', 'artbook', 'artbук', 'ost ',
+  // Cheat software sold alongside the game ("Left 4 Dead 2 helper by BauntiCheats")
+  'cheat', 'чит', 'helper', 'aimbot', 'wallhack',
 ];
 
 // Add-on / expansion indicators…
-const DLC_MARKERS = ['dlc', 'дополнение', 'expansion', 'add-on', 'addon', 'аддон'];
-// …unless one of these shows the base game is included.
+const DLC_MARKERS = [
+  'dlc', 'дополнение', 'expansion', 'add-on', 'addon', 'аддон',
+  'season pass', 'сезонный пропуск', 'season-pass',
+];
+// …unless one of these shows the base game is included. Bare 'ultimate' is
+// deliberately absent: it shows up inside game names ("Fall Guys: Ultimate
+// Knockout"), where it would wrongly rescue that game's cosmetic DLC.
 const FULL_GAME_MARKERS = [
-  'edition', 'издание', 'standard', 'стандарт', 'ultimate', 'deluxe', 'complete',
-  'goty', 'all dlc', '+ dlc', 'game+dlc', 'base game', 'полн',
+  'edition', 'издание', 'standard', 'стандарт', 'ultimate edition', 'deluxe',
+  'complete', 'goty', 'game of the year', 'all dlc', 'все dlc', 'base game',
+  'полн',
 ];
 
 // Articles/prepositions that listings often drop; not required for a match.
@@ -62,6 +70,12 @@ const BOILERPLATE_BEFORE = new Set([
   'warranty', 'гарантия', 'guard', 'mail', 'почта', 'нет', 'без', 'with',
 ]);
 
+// Only these prove the base game ships with the add-ons.
+const BASE_INCLUDED_MARKERS = [
+  'all dlc', 'все dlc', 'goty', 'game of the year', 'complete edition',
+  'base game', 'полное издание', 'все части', 'все дополнения',
+];
+
 function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -80,6 +94,16 @@ function titleTokens(gameTitle: string): string[] {
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Match a marker phrase at a word start. Plain `includes` matched markers in the
+ * middle of unrelated words — "snowf(all dlc)" tripped the 'all dlc' marker and
+ * rescued a standalone DLC from rejection. The right-hand side stays open so
+ * deliberate prefixes still work ('полн' → "полное издание").
+ */
+function hasMarker(norm: string, marker: string): boolean {
+  return new RegExp(`(?<![a-z0-9а-яё])${escapeRe(normalize(marker))}`, 'i').test(norm);
 }
 
 // Match a token on word boundaries, treating a letter<->digit transition as a
@@ -174,12 +198,60 @@ function nameIsNotBuriedInAnotherTitle(listingTitle: string, gameTitle: string):
   return false;
 }
 
-export function isSteamListing(listingTitle: string): boolean {
-  const norm = normalize(listingTitle);
-  return !NON_STEAM_MARKERS.some((m) => norm.includes(m));
+/**
+ * The words of a DLC's name that aren't the base game's — "Cities: Skylines -
+ * Campus Radio" → ["campus", "radio"]. Those are what a reseller's title has to
+ * carry to be selling the add-on rather than the game.
+ *
+ * Returns null when the remainder proves nothing: empty, or only packaging
+ * words (a "Deluxe Edition" DLC entry would otherwise reject every listing
+ * that says "deluxe").
+ */
+function dlcSuffixTokens(dlcName: string, gameTitle: string): string[] | null {
+  const gameToks = new Set(titleTokens(gameTitle));
+  const rest = titleTokens(dlcName).filter((t) => !gameToks.has(t));
+  if (!rest.length) return null;
+
+  const distinctive = rest.some(
+    (t) => /^[a-zа-яё]{4,}$/i.test(t) && !BOILERPLATE_BEFORE.has(t)
+  );
+  return distinctive ? rest : null;
 }
 
-export function isRelevant(listingTitle: string, gameTitle: string): boolean {
+/**
+ * Reject a named add-on. Steam DLC are named after their base game plus a
+ * suffix, and nothing in the title says "DLC" — "Cyberpunk 2077: Phantom
+ * Liberty" or "Cities: Skylines - Campus Radio" read exactly like the game.
+ * Steam's own DLC list (cached on the Game row) is the only reliable way to
+ * tell, so a listing carrying a DLC's distinctive suffix is not the base game.
+ */
+function isNamedDlc(norm: string, gameTitle: string, dlcNames: string[]): boolean {
+  // A listing that bundles the base game in may legitimately name its add-ons.
+  if (BASE_INCLUDED_MARKERS.some((m) => hasMarker(norm, m))) return false;
+
+  return dlcNames.some((dlc) => {
+    const suffix = dlcSuffixTokens(dlc, gameTitle);
+    // Every distinctive word of the add-on's name is here → it's that add-on.
+    // Token-wise rather than as a phrase, since sellers drop the small words
+    // ("Arma 3 Laws of War" is listed as "Arma 3 Laws War" just as often).
+    return suffix != null && suffix.every((t) => hasToken(norm, t));
+  });
+}
+
+export function isSteamListing(listingTitle: string): boolean {
+  const norm = normalize(listingTitle);
+  return !NON_STEAM_MARKERS.some((m) => hasMarker(norm, m));
+}
+
+/**
+ * @param dlcNames Steam's DLC names for this game, when the caller has them
+ *   (see `Game.dlcNames`). Without them, named add-ons can't be detected.
+ */
+export function isRelevant(
+  listingTitle: string,
+  gameTitle: string,
+  dlcNames: string[] = []
+): boolean {
   const norm = normalize(listingTitle);
 
   // 1. Every significant token of the game title must be present, and any
@@ -195,33 +267,86 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
     if (!gameNums.has(n)) return false;
   }
 
+  // 2b. Reject a named add-on that reads like the base game.
+  if (isNamedDlc(norm, gameTitle, dlcNames)) return false;
+
   // 3. Reject non-game products (currency, boosting, gift cards, …).
-  if (NON_GAME_MARKERS.some((m) => norm.includes(m))) return false;
+  if (NON_GAME_MARKERS.some((m) => hasMarker(norm, m))) return false;
 
   // 3b. Reject multi-game bundles ("… + 35 games", "40 в 1").
   if (/\d{2,}\s*(games|игр)|\b\d+\s*(в\s*1|in\s*1)\b/.test(norm)) return false;
 
   // 4. Reject standalone DLC/expansions, but keep full editions and
   //    base-game + DLC bundles.
-  const hasDlc = DLC_MARKERS.some((m) => norm.includes(m));
-  const hasFullGame = FULL_GAME_MARKERS.some((m) => norm.includes(m));
+  const hasDlc = DLC_MARKERS.some((m) => hasMarker(norm, m));
+  const hasFullGame = FULL_GAME_MARKERS.some((m) => hasMarker(norm, m));
   if (hasDlc && !hasFullGame) return false;
 
   return true;
 }
 
+// "accaunt"/"akkaunt" are common misspellings on RU marketplaces.
+const ACCOUNT_RE =
+  /(account|accaunt|akkaunt|аккаунт|аккаунтом|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/;
+const GIFT_RE = /(gift|гифт|подарок)/;
+
+/**
+ * Sellers describe a shared account as "ОНЛАЙН"/"ONLINE" with no other hint —
+ * "⭐️ Left 4 Dead 2 - STEAM ONLINE (Region Free)" is an account, not a key.
+ * Only the online-next-to-Steam phrasing means that; a bare "online" elsewhere
+ * usually names a game mode ("GTA V + Online"), so it must not count.
+ */
+const ONLINE_ACCOUNT_RE = /(steam\s*(онлайн|online)|(онлайн|online)\s*steam)/;
+
 /** Classify a listing as KEY / GIFT / ACCOUNT from its title. */
 export function classifyType(title: string): string {
   const s = title.toLowerCase();
-  if (
-    // "accaunt"/"akkaunt" are common misspellings on RU marketplaces.
-    /(account|accaunt|akkaunt|аккаунт|аккаунтом|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/.test(
-      s
-    )
-  )
-    return "ACCOUNT";
-  if (/(gift|гифт|подарок)/.test(s)) return "GIFT";
+  if (ACCOUNT_RE.test(s)) return "ACCOUNT";
+  // Gift and key markers are explicit, so they win over the weaker "online"
+  // signal — "GTA V + Online {Steam Gift}" is a gift whose game mode is online.
+  if (GIFT_RE.test(s)) return "GIFT";
+  if (/(\bkey\b|ключ)/.test(s)) return "KEY";
+  // Normalized so the separators sellers love ("L4D2 | Steam | Online") don't
+  // hide the adjacency.
+  if (ONLINE_ACCOUNT_RE.test(normalize(title))) return "ACCOUNT";
   return "KEY";
+}
+
+/**
+ * The seller spelling out an account handover: credentials, shared access, or
+ * renting for a number of days. Deliberately narrow — a bare "аккаунт Steam"
+ * does NOT qualify, because key listings say it too in their activation steps
+ * ("Зарегистрировать аккаунт Steam"), which would flip every key to ACCOUNT.
+ */
+const ACCOUNT_DESCRIPTION_RE =
+  /(логин и пароль|логин\/пароль|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт\w*\s+явля\w+\s+общим|данные\s+от\s+аккаунт|аренда\s+аккаунт|login and password|shared account|rent(al)? account|account rental)/;
+
+/**
+ * Sold on another platform even though the title never says so. "FORZA HORIZON 5
+ * PREMIUM + FH4 UE + GAME PASS | ONLINE" reads like a Steam listing until the
+ * description offers "данные от аккаунта Microsoft Store".
+ */
+const NON_STEAM_DESCRIPTION_RE = /(microsoft store|xbox game pass|epic games store)/;
+
+/** Reject listings whose description reveals a non-Steam platform. */
+export function isSteamListingWithDescription(
+  listingTitle: string,
+  description?: string | null
+): boolean {
+  if (!isSteamListing(listingTitle)) return false;
+  if (description && NON_STEAM_DESCRIPTION_RE.test(description.toLowerCase())) return false;
+  return true;
+}
+
+/**
+ * Classify using the seller's own description when a store gives us one. A
+ * title stuffed with emoji and SEO keywords hides what is really being sold,
+ * while the description says it outright ("вы покупаете общий STEAM аккаунт").
+ * Only used to catch accounts — gift-vs-key is already explicit in titles.
+ */
+export function classifyTypeWithDescription(title: string, description?: string | null): string {
+  if (description && ACCOUNT_DESCRIPTION_RE.test(description.toLowerCase())) return "ACCOUNT";
+  return classifyType(title);
 }
 
 /** Classify a listing's region (RU / CIS / GLOBAL) from its title. */

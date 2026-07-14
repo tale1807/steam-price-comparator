@@ -1,6 +1,7 @@
 import type { Game } from '@prisma/client';
 import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
+import { parseDlcNames } from './dlc-names';
 
 const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
 const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
@@ -81,7 +82,7 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
   const stores = await prisma.store.findMany();
   const storeId = new Map(stores.map((s) => [s.name, s.id]));
 
-  const perStore = await scrapeGameOffers(game.title);
+  const perStore = await scrapeGameOffers(game.title, parseDlcNames(game.dlcNames));
   for (const { storeName, offers } of perStore) {
     const sid = storeId.get(storeName);
     if (!sid) continue;

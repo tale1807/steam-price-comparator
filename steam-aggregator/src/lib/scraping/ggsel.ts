@@ -20,7 +20,10 @@ const UA =
  * price_wmr is the RUB price; item.url is a catalog slug. The results mix in
  * GOG/console/currency listings, which the shared relevance filter removes.
  */
-export async function scrapeGgsel(searchQuery: string): Promise<ScrapedOffer[]> {
+export async function scrapeGgsel(
+  searchQuery: string,
+  dlcNames: string[] = []
+): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch('https://api.ggsel.com/elastic/goods/query', {
@@ -49,7 +52,7 @@ export async function scrapeGgsel(searchQuery: string): Promise<ScrapedOffer[]> 
       if (it.is_active === false) continue;
       const title = (it.name || '').trim();
       if (!it.url || !title) continue;
-      if (!isSteamListing(title) || !isRelevant(title, searchQuery)) continue;
+      if (!isSteamListing(title) || !isRelevant(title, searchQuery, dlcNames)) continue;
 
       const price = Number(it.price_wmr);
       if (!price || Number.isNaN(price)) continue;
