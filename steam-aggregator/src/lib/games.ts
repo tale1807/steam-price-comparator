@@ -18,6 +18,17 @@ function decodeEntities(s: string): string {
     .replace(/&reg;|&trade;|&copy;/g, '');
 }
 
+/** `Game.dlcNames` is a JSON array; tolerate null/garbage rather than throw. */
+export function parseDlcNames(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((n): n is string => typeof n === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export function slugify(name: string): string {
   return name
     .toLowerCase()
@@ -81,7 +92,7 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
   const stores = await prisma.store.findMany();
   const storeId = new Map(stores.map((s) => [s.name, s.id]));
 
-  const perStore = await scrapeGameOffers(game.title);
+  const perStore = await scrapeGameOffers(game.title, parseDlcNames(game.dlcNames));
   for (const { storeName, offers } of perStore) {
     const sid = storeId.get(storeName);
     if (!sid) continue;

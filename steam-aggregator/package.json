@@ -11,7 +11,8 @@
     "discover": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/discover-games.ts",
     "enrich": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/enrich-games.ts",
     "sync": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/sync-prices.ts",
-    "cron": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/cron.ts"
+    "cron": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/cron.ts",
+    "test:relevance": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/test-relevance.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

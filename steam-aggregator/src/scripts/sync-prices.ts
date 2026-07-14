@@ -1,5 +1,6 @@
 import { prisma } from '../lib/db/prisma';
 import { getStoreCatalog, getScraperForStore } from '../lib/scraping/registry';
+import { parseDlcNames } from '../lib/games';
 
 async function updateOffersForGame(game: any, storesByName: Map<string, { id: string }>) {
   console.log(`\nSyncing prices for: ${game.title}`);
@@ -15,7 +16,7 @@ async function updateOffersForGame(game: any, storesByName: Map<string, { id: st
     }
 
     console.log(`  Scraping ${entry.name}...`);
-    const results = await scraper(game.title);
+    const results = await scraper(game.title, parseDlcNames(game.dlcNames));
 
     for (const offer of results) {
       await prisma.offer.upsert({

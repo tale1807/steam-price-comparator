@@ -1,0 +1,178 @@
+/**
+ * Regression checks for the scraper relevance/classification rules.
+ *
+ * Every case here is a REAL listing seen on a live marketplace — each one is
+ * either a bug we fixed or a legitimate listing that a fix nearly broke. The
+ * rules are heuristics over messy seller titles, so they are easy to regress
+ * while chasing the next false positive; this pins the behaviour.
+ *
+ * Run with `npm run test:relevance` (no test framework needed).
+ */
+import {
+  isRelevant,
+  classifyType,
+  classifyTypeWithDescription,
+  isSteamListingWithDescription,
+} from '../lib/scraping/relevance';
+
+let failures = 0;
+function check(label: string, got: unknown, want: unknown, detail: string) {
+  if (got !== want) {
+    failures++;
+    console.log(`  ✗ ${label}: expected ${want}, got ${got}\n      ${detail}`);
+  }
+}
+
+// ── Is the listing actually this game? ──────────────────────────────────────
+const relevance: [string, string, boolean][] = [
+  // Generic names must not match a different game that merely contains the word.
+  ['Grand Emprise 2: Portals Apart', 'Portal 2', false],
+  ['✅Half-Life 2 + Episode 1 + 2 + Portal - Steam + 35 games', 'Portal 2', false],
+  ['Hearts in Hades: Divine Passion', 'Hades', false],
+  ['Orpheus: Echo of Hades', 'Hades', false],
+  ['Portal Reloaded', 'Portal 2', false],
+  ['Two World Portal', 'Portal 2', false],
+
+  // …but seller boilerplate around the name is fine.
+  ['Portal 2 (Steam Gift RU)', 'Portal 2', true],
+  ['⭐️ All REGIONS⭐️ Hades Steam Gift 🟢', 'Hades', true],
+  ['⚡️Steam gift Russia - Hades 1 | AUTODELIVERY', 'Hades', true],
+  ['HADES・STEAM ACCOUNT + GAMES・', 'Hades', true],
+  ['NieR Replicant ver.1.22474487139 +HADES [STEAM] account', 'Hades', true],
+  ['PowerWash Simulator +Portal 2', 'Portal 2', true],
+  ['🔥 Portal 2 | Steam RU+UA+KZ+CIS 🔥', 'Portal 2', true],
+  ['Portal 1 + Portal 2 / Rent an account Steam online / Without Guard', 'Portal 2', true],
+  ['Cyberpunk2077 Steam', 'Cyberpunk 2077', true],
+  ['The Last of Us Part I | Steam', 'The Last of Us Part I', true],
+  ['CIS (NO RU) | HELLDIVERS 2 Steam Key', 'HELLDIVERS 2', true],
+  ['The Witcher 3: Wild Hunt GOTY Edition', 'The Witcher 3: Wild Hunt', true],
+  ['Mafia: Definitive Edition (Steam RU)', 'Mafia: Definitive Edition', true],
+
+  // Wrong entry in the same series.
+  ['HELLDIVERS Steam Key', 'HELLDIVERS 2', false],
+  ['Mafia III Definitive Edition', 'Mafia: Definitive Edition', false],
+
+  // Standalone DLC / season passes are not the base game.
+  ['✅Cities Skylines - Snowfall DLC✔️Steam Key🔑RU-CIS-UA🎁', 'Cities: Skylines', false],
+  ['Cities: Skylines - After Dark DLC', 'Cities: Skylines', false],
+  ['Borderlands 2 Season Pass', 'Borderlands 2', false],
+  ['Fallout 4 Season Pass', 'Fallout 4', false],
+  ['Warhammer 40,000: Rogue Trader Season Pass', 'Warhammer 40,000: Rogue Trader', false],
+  ['Fall Guys Ultimate Knockout Dragon Hugger Pack DLC KEY', 'Fall Guys', false],
+  ['The Witcher 3 Wild Hunt - Hearts of Stone DLC', 'The Witcher 3: Wild Hunt', false],
+  ['Elden Ring Shadow of the Erdtree DLC', 'Elden Ring', false],
+
+  // …but "base game + all DLC" bundles and full editions are.
+  ['✅DARK SOULS III + All DLC - Steam', 'DARK SOULS III', true],
+  ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', true],
+  ['🔥 BLACK MYTH: WUKONG — DELUXE ✅ALL DLC 🌎GLOBAL', 'Black Myth: Wukong', true],
+  ['✅ARMA 3 | GOLD | PLATINUM | Ultimate Edition (+11 DLC) (Steam Key / Global)', 'Arma 3', true],
+  ['FALLOUT 4・GAME OF THE YEAR EDITION + ВСЕ DLC ・STEAM・PC', 'Fallout 4', true],
+  ['CYBERPUNK 2077 + DLC: PHANTOM LIBERTY | ALL DLC | STEAM', 'Cyberpunk 2077', true],
+
+  // Not the game at all.
+  ['Left 4 Dead 2 helper by BauntiCheats', 'Left 4 Dead 2', false],
+  ['Left 4 Dead 2 | Steam | Global', 'Left 4 Dead 2', true],
+];
+
+// ── KEY / GIFT / ACCOUNT from the title ─────────────────────────────────────
+const types: [string, string][] = [
+  // Shared accounts advertised only as "STEAM ONLINE".
+  ['⭐️ Left 4 Dead 2 - STEAM ONLINE (Region Free)', 'ACCOUNT'],
+  ['🔥 Euro Truck Simulator 2 - ONLINE STEAM (Region Free)', 'ACCOUNT'],
+  ['Left 4 Dead 2 | Steam | Online | Region Free', 'ACCOUNT'],
+  ['Terraria общий доступ', 'ACCOUNT'],
+  ['Hades - Оффлайн', 'ACCOUNT'],
+  ['Portal 2 (Steam accaunt + mail)', 'ACCOUNT'],
+  // "Online" as a game mode, not an account.
+  ['Grand Theft Auto V Enhanced+Legacy+Online ROW AUTO', 'KEY'],
+  ['Grand Theft Auto V Enhanced Online (Ключ) Все регионы', 'KEY'],
+  ['🔥Grand Theft Auto V Enhanced + Legacy + Online {Steam Gift/RU/All Countries} + Gift', 'GIFT'],
+  // Plain cases.
+  ['Portal 2 (Steam Gift RU)', 'GIFT'],
+  ['Portal 2 ✅ STEAM KEY GLOBAL', 'KEY'],
+];
+
+// ── Seller descriptions (real Plati text) ───────────────────────────────────
+const descriptions: [string, string, string][] = [
+  ['⭐️ Left 4 Dead 2 - STEAM ONLINE (Region Free)',
+   'Вы покупаете общий STEAM аккаунт c игрой Left 4 Dead 2', 'ACCOUNT'],
+  ['✅Left 4 Dead 2 - Steam - Rent Account Online',
+   'После оплаты вы мгновенно получаете аккаунт Steam (логин и пароль) с игрой.', 'ACCOUNT'],
+  // A key whose description merely explains Steam signup must stay a key.
+  ['DEVIL MAY CRY 5 / STEAM KEY / RU+CIS',
+   'Установить Steam - Зарегистрировать аккаунт Steam - Активировать через Steam - Вводим ключ', 'KEY'],
+  ["No Man's Sky  / STEAM KEY / RU",
+   'Для активации нужно зарегистрировать аккаунт Steam и ввести ключ активации.', 'KEY'],
+];
+
+// ── Non-Steam platform revealed only by the description ─────────────────────
+const platforms: [string, string, boolean][] = [
+  ['FORZA HORIZON 5 PREMIUM + FH4 UE + GAME PASS | ONLINE',
+   'Состав комплекта: Forza Horizon 5: Premium Edition, Xbox Game Pass*', false],
+  ['🔴FORZA HORIZON 5 PREMIUM +FH4 UE+GAME PASS | ONLINE🔥',
+   'Данные от аккаунта Microsoft Store с игрой Forza Horizon 5 Premium', false],
+  ['Portal 2 ✅ STEAM KEY GLOBAL', 'Вы получаете ключ активации для Steam.', true],
+];
+
+// ── Named DLC, caught only via Steam's own DLC list ─────────────────────────
+// Nothing in these titles says "DLC" — they read exactly like the base game.
+const skylinesDlc = [
+  'Cities: Skylines - All That Jazz',
+  'Cities: Skylines - Campus Radio',
+  'Cities: Skylines - Content Creator Pack: Map Pack',
+  'Cities: Skylines - Snowfall',
+  'Cities: Skylines - After Dark',
+  'Cities: Skylines - Deluxe Upgrade Pack',
+];
+const cyberpunkDlc = ['Cyberpunk 2077: Phantom Liberty'];
+const armaDlc = ['Arma 3 Apex', 'Arma 3 Laws of War', 'Arma 3 Helicopters', 'Arma 3 Creator Pack'];
+
+const namedDlc: [string, string, string[], boolean][] = [
+  ['CITIES: SKYLINES - ALL THAT JAZZ ✅STEAM + BONUS', 'Cities: Skylines', skylinesDlc, false],
+  ['Cities: Skylines – Content Creator Pack: Map Pack 4', 'Cities: Skylines', skylinesDlc, false],
+  ['Cities: Skylines - Campus Radio', 'Cities: Skylines', skylinesDlc, false],
+  ['Cities Skylines Deluxe Upgrade Pack Steam Global', 'Cities: Skylines', skylinesDlc, false],
+  ['Cyberpunk 2077: Phantom Liberty Steam Gift / Russia + WORLD / AUTO', 'Cyberpunk 2077', cyberpunkDlc, false],
+  ['Arma 3 Apex', 'Arma 3', armaDlc, false],
+  ['Arma 3 Laws of War', 'Arma 3', armaDlc, false],
+
+  // The base game itself, and boilerplate around it, must survive.
+  ['Cities: Skylines', 'Cities: Skylines', skylinesDlc, true],
+  ['Cities: Skylines + Подарки', 'Cities: Skylines', skylinesDlc, true],
+  ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', skylinesDlc, true],
+  ['Arma 3 - Steam key Global💳0% fees Card', 'Arma 3', armaDlc, true],
+  ['Cyberpunk 2077 ⚡️AUTODELIVERY 💳0%', 'Cyberpunk 2077', cyberpunkDlc, true],
+  // "base game + all DLC" bundles may name the add-ons.
+  ['CYBERPUNK 2077 + DLC: PHANTOM LIBERTY | ALL DLC | STEAM', 'Cyberpunk 2077', cyberpunkDlc, true],
+  ['✅ARMA 3 | Ultimate Edition (+11 DLC) | ALL DLC (Steam Key)', 'Arma 3', armaDlc, true],
+];
+
+console.log('relevance…');
+for (const [listing, game, want] of relevance) {
+  check('isRelevant', isRelevant(listing, game), want, `[${game}] ${listing}`);
+}
+console.log('named DLC via Steam list…');
+for (const [listing, game, dlc, want] of namedDlc) {
+  check('isRelevant+dlc', isRelevant(listing, game, dlc), want, `[${game}] ${listing}`);
+}
+console.log('type from title…');
+for (const [listing, want] of types) {
+  check('classifyType', classifyType(listing), want, listing);
+}
+console.log('type from description…');
+for (const [title, desc, want] of descriptions) {
+  check('classifyTypeWithDescription', classifyTypeWithDescription(title, desc), want, title);
+}
+console.log('platform from description…');
+for (const [title, desc, want] of platforms) {
+  check('isSteamListingWithDescription', isSteamListingWithDescription(title, desc), want, title);
+}
+
+const total =
+  relevance.length + namedDlc.length + types.length + descriptions.length + platforms.length;
+if (failures) {
+  console.log(`\n${failures}/${total} FAILED`);
+  process.exit(1);
+}
+console.log(`\nAll ${total} relevance checks passed.`);

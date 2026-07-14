@@ -14,7 +14,7 @@ export interface ScrapedOffer {
   type: string;
 }
 
-export type ScrapeFn = (query: string) => Promise<ScrapedOffer[]>;
+export type ScrapeFn = (query: string, dlcNames?: string[]) => Promise<ScrapedOffer[]>;
 
 // Implemented scrapers, keyed by the `scraper` id used in stores.json.
 // Stores whose id is missing here (or null in the catalog) are "pending":

@@ -18,7 +18,10 @@ const UA =
  * -> { products: [{ url, title, activation, is_available, prices: { rub, ... } }] }
  * Prices are already in RUB. We keep only STEAM-activation, in-stock listings.
  */
-export async function scrapeSteampay(searchQuery: string): Promise<ScrapedOffer[]> {
+export async function scrapeSteampay(
+  searchQuery: string,
+  dlcNames: string[] = []
+): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(`https://steampay.com/api/search?query=${encodeURIComponent(searchQuery)}`, {
@@ -32,7 +35,7 @@ export async function scrapeSteampay(searchQuery: string): Promise<ScrapedOffer[
       if ((p.activation || '').toUpperCase() !== 'STEAM') continue;
       if (String(p.is_available).toLowerCase() !== 'true') continue;
       if (!p.url) continue;
-      if (!isSteamListing(title) || !isRelevant(title, searchQuery)) continue;
+      if (!isSteamListing(title) || !isRelevant(title, searchQuery, dlcNames)) continue;
 
       const price = parseFloat(p.prices?.rub);
       if (!price || Number.isNaN(price)) continue;

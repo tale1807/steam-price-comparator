@@ -15,19 +15,59 @@ import { prisma } from '../lib/db/prisma';
 const CDN_HEADER = (appId: number) =>
   `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
 
+// Steam allows roughly 200 appdetails calls per 5 minutes and answers 429/500
+// once you cross it. Pace every call and back off rather than hammering it —
+// an un-paced run failed ~220 of its requests.
+const STEAM_CALL_SPACING_MS = 1500;
+let nextCallAt = 0;
+
+async function paced<T>(fn: () => Promise<T>): Promise<T> {
+  const wait = nextCallAt - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  nextCallAt = Date.now() + STEAM_CALL_SPACING_MS;
+  return fn();
+}
+
 async function appDetails(appId: number, cc?: string) {
   const params = new URLSearchParams({ appids: String(appId), l: 'en' });
   if (cc) params.set('cc', cc);
-  try {
-    const res = await axios.get(
-      `https://store.steampowered.com/api/appdetails?${params.toString()}`,
-      { timeout: 15000 }
-    );
-    return res.data?.[appId.toString()] ?? null;
-  } catch (e: any) {
-    console.warn(`  Steam API failed for ${appId} (cc=${cc ?? 'neutral'}): ${e.message}`);
-    return null;
+  const url = `https://store.steampowered.com/api/appdetails?${params.toString()}`;
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await paced(() => axios.get(url, { timeout: 20000 }));
+      return res.data?.[appId.toString()] ?? null;
+    } catch (e: any) {
+      const status = e.response?.status;
+      const retryable = status === 429 || status === 500 || status === 502 || !status;
+      if (!retryable || attempt === 3) {
+        console.warn(`  Steam API failed for ${appId} (cc=${cc ?? 'neutral'}): ${e.message}`);
+        return null;
+      }
+      const backoff = 5000 * 2 ** attempt; // 5s, 10s, 20s
+      console.warn(`  Steam ${status ?? 'network'} for ${appId}; retrying in ${backoff / 1000}s`);
+      await new Promise((r) => setTimeout(r, backoff));
+    }
   }
+  return null;
+}
+
+/**
+ * Names of a game's DLC, from Steam's own `dlc` list. Resellers sell DLC under
+ * names that never contain the word "DLC" ("Cities: Skylines - Campus Radio"),
+ * so no keyword rule can spot them — but Steam knows exactly which appIds are
+ * add-ons. One request per DLC, which is why this is cached on the Game row and
+ * only refreshed by a re-run rather than fetched at scrape time.
+ */
+async function fetchDlcNames(dlcIds: number[]): Promise<string[] | null> {
+  const names: string[] = [];
+  for (const id of dlcIds) {
+    const d = await appDetails(id);
+    if (d === null) return null; // incomplete — see caller
+    const name = d.success && d.data?.name;
+    if (name) names.push(name as string);
+  }
+  return names;
 }
 
 export async function enrichGames() {
@@ -46,11 +86,30 @@ export async function enrichGames() {
       ? (ru.data.is_free ? 0 : (ru.data.price_overview ? ru.data.price_overview.final / 100 : null))
       : null;
 
+    // Only fetch the DLC list when we don't already have one — it's the slow
+    // part. A failed lookup must leave the column NULL rather than cache an
+    // empty list, or the next run would treat "we got rate-limited" as
+    // "this game has no DLC" forever.
+    let dlcNames = game.dlcNames;
+    if (!dlcNames && meta?.data) {
+      const dlcIds: number[] = meta.data.dlc ?? [];
+      if (!dlcIds.length) {
+        dlcNames = JSON.stringify([]);
+      } else {
+        const names = await fetchDlcNames(dlcIds);
+        if (names) dlcNames = JSON.stringify(names);
+        else console.warn(`  ! ${game.title}: DLC lookup incomplete, will retry next run`);
+      }
+    }
+
     await prisma.game.update({
       where: { id: game.id },
-      data: { headerImage, description, isAvailableInRu, steamPriceRu },
+      data: { headerImage, description, isAvailableInRu, steamPriceRu, dlcNames },
     });
-    console.log(`  ✓ ${game.title} -> RU available: ${isAvailableInRu}${steamPriceRu != null ? ` (${steamPriceRu} ₽)` : ''}`);
+    const dlcCount = dlcNames ? JSON.parse(dlcNames).length : 0;
+    console.log(
+      `  ✓ ${game.title} -> RU available: ${isAvailableInRu}${steamPriceRu != null ? ` (${steamPriceRu} ₽)` : ''}${dlcCount ? `, ${dlcCount} DLC` : ''}`
+    );
   }
 
   console.log('Enrichment complete.');

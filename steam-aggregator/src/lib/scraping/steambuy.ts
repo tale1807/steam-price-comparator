@@ -31,7 +31,10 @@ interface SteambuyItem {
  * `is_gift`, and per-currency prices — so we can drop GOG keys and DLC listings
  * cleanly. No Playwright needed.
  */
-export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[]> {
+export async function scrapeSteambuy(
+  searchQuery: string,
+  dlcNames: string[] = []
+): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(`https://steambuy.com/catalog/?q=${encodeURIComponent(searchQuery)}`, {
@@ -58,7 +61,7 @@ export async function scrapeSteambuy(searchQuery: string): Promise<ScrapedOffer[
       if ((item.activation || '').toLowerCase() !== 'steam') continue;
       if ((item.category || 'games').toLowerCase() !== 'games') continue;
       if (item.nal !== undefined && item.nal <= 0) continue;
-      if (!isRelevant(title, searchQuery)) continue;
+      if (!isRelevant(title, searchQuery, dlcNames)) continue;
 
       const currentPrice = Number(item.price);
       if (!currentPrice || Number.isNaN(currentPrice)) continue;
