@@ -5,6 +5,7 @@ import { scrapeGgsel } from './ggsel';
 import { scrapeKupikod } from './kupikod';
 import { scrapeIgm } from './igm';
 import { scrapeZakaZaka } from './zakazaka';
+import { scrapeYuplay } from './yuplay';
 import { getStoreCatalog } from '../stores';
 
 export interface ScrapedOffer {
@@ -45,6 +46,7 @@ const SCRAPERS: Record<string, ScrapeFn> = {
   kupikod: scrapeKupikod,
   igm: scrapeIgm,
   zakazaka: scrapeZakaZaka,
+  yuplay: scrapeYuplay,
 };
 
 export function getScraperForStore(name: string): ScrapeFn | null {

@@ -53,8 +53,8 @@
     },
     {
       "name": "Yuplay",
-      "url": "https://yuplay.ru",
-      "scraper": null
+      "url": "https://www.yuplay.com",
+      "scraper": "yuplay"
     },
     {
       "name": "Igromagaz",
