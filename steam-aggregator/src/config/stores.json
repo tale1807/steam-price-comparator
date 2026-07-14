@@ -39,7 +39,7 @@
     {
       "name": "igm.gg",
       "url": "https://igm.gg",
-      "scraper": null
+      "scraper": "igm"
     },
     {
       "name": "Gama",

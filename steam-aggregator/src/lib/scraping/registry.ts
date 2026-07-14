@@ -3,6 +3,7 @@ import { scrapeSteambuy } from './steambuy';
 import { scrapeSteampay } from './steampay';
 import { scrapeGgsel } from './ggsel';
 import { scrapeKupikod } from './kupikod';
+import { scrapeIgm } from './igm';
 import { getStoreCatalog } from '../stores';
 
 export interface ScrapedOffer {
@@ -41,6 +42,7 @@ const SCRAPERS: Record<string, ScrapeFn> = {
   steampay: scrapeSteampay,
   ggsel: scrapeGgsel,
   kupikod: scrapeKupikod,
+  igm: scrapeIgm,
 };
 
 export function getScraperForStore(name: string): ScrapeFn | null {
