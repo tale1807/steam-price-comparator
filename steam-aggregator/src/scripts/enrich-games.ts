@@ -28,15 +28,30 @@ async function paced<T>(fn: () => Promise<T>): Promise<T> {
   return fn();
 }
 
-async function appDetails(appId: number, cc?: string) {
+/**
+ * @param retryUnsuccessful Treat `success: false` as a transient failure worth
+ *   retrying. Steam answers a throttled request with **HTTP 200 and
+ *   `success: false`** — indistinguishable from "no such app" by status alone.
+ *   Callers that would cache the result need the retries; callers that just want
+ *   a best-effort answer don't.
+ */
+async function appDetails(appId: number, cc?: string, retryUnsuccessful = false) {
   const params = new URLSearchParams({ appids: String(appId), l: 'en' });
   if (cc) params.set('cc', cc);
   const url = `https://store.steampowered.com/api/appdetails?${params.toString()}`;
 
   for (let attempt = 0; attempt < 4; attempt++) {
+    const backoff = 5000 * 2 ** attempt; // 5s, 10s, 20s
     try {
       const res = await paced(() => axios.get(url, { timeout: 20000 }));
-      return res.data?.[appId.toString()] ?? null;
+      const entry = res.data?.[appId.toString()] ?? null;
+
+      if (retryUnsuccessful && !entry?.success && attempt < 3) {
+        console.warn(`  Steam success:false for ${appId}; retrying in ${backoff / 1000}s`);
+        await new Promise((r) => setTimeout(r, backoff));
+        continue;
+      }
+      return entry;
     } catch (e: any) {
       const status = e.response?.status;
       const retryable = status === 429 || status === 500 || status === 502 || !status;
@@ -44,7 +59,6 @@ async function appDetails(appId: number, cc?: string) {
         console.warn(`  Steam API failed for ${appId} (cc=${cc ?? 'neutral'}): ${e.message}`);
         return null;
       }
-      const backoff = 5000 * 2 ** attempt; // 5s, 10s, 20s
       console.warn(`  Steam ${status ?? 'network'} for ${appId}; retrying in ${backoff / 1000}s`);
       await new Promise((r) => setTimeout(r, backoff));
     }
@@ -58,14 +72,18 @@ async function appDetails(appId: number, cc?: string) {
  * so no keyword rule can spot them — but Steam knows exactly which appIds are
  * add-ons. One request per DLC, which is why this is cached on the Game row and
  * only refreshed by a re-run rather than fetched at scrape time.
+ *
+ * Returns null unless EVERY id resolved. A partial list is worse than none: it
+ * gets cached as the authoritative answer and silently stops filtering the DLC
+ * it's missing. That already happened once — a throttled run resolved 59 of
+ * Cities: Skylines' 76 add-ons and let "All That Jazz" through as the base game.
  */
 async function fetchDlcNames(dlcIds: number[]): Promise<string[] | null> {
   const names: string[] = [];
   for (const id of dlcIds) {
-    const d = await appDetails(id);
-    if (d === null) return null; // incomplete — see caller
-    const name = d.success && d.data?.name;
-    if (name) names.push(name as string);
+    const d = await appDetails(id, undefined, true);
+    if (!d?.success || !d.data?.name) return null;
+    names.push(d.data.name as string);
   }
   return names;
 }

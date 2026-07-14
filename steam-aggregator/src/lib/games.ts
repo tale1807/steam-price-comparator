@@ -2,6 +2,8 @@ import type { Game } from '@prisma/client';
 import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
 import { parseDlcNames } from './dlc-names';
+import { getRubRates } from './currency';
+import { offerPriceFields } from './offers';
 
 const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
 const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
@@ -82,18 +84,23 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
   const stores = await prisma.store.findMany();
   const storeId = new Map(stores.map((s) => [s.name, s.id]));
 
-  const perStore = await scrapeGameOffers(game.title, parseDlcNames(game.dlcNames));
+  const perStore = await scrapeGameOffers({
+    title: game.title,
+    steamAppId: game.steamAppId,
+    dlcNames: parseDlcNames(game.dlcNames),
+  });
+  const rates = await getRubRates();
   for (const { storeName, offers } of perStore) {
     const sid = storeId.get(storeName);
     if (!sid) continue;
     for (const offer of offers) {
+      const price = offerPriceFields(offer, rates);
+      if (!price) continue; // no FX rate — see offerPriceFields
       await prisma.offer.upsert({
         where: { url: offer.url },
         update: {
           title: offer.title,
-          currentPrice: offer.currentPrice,
-          originalPrice: offer.originalPrice,
-          discountPercent: offer.discountPercent,
+          ...price,
           isAvailable: true,
           lastVerifiedAt: new Date(),
         },
@@ -102,9 +109,7 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
           storeId: sid,
           url: offer.url,
           title: offer.title,
-          currentPrice: offer.currentPrice,
-          originalPrice: offer.originalPrice,
-          discountPercent: offer.discountPercent,
+          ...price,
           region: offer.region,
           type: offer.type,
         },

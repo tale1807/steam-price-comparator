@@ -38,7 +38,6 @@ const relevance: [string, string, boolean][] = [
   ['⭐️ All REGIONS⭐️ Hades Steam Gift 🟢', 'Hades', true],
   ['⚡️Steam gift Russia - Hades 1 | AUTODELIVERY', 'Hades', true],
   ['HADES・STEAM ACCOUNT + GAMES・', 'Hades', true],
-  ['NieR Replicant ver.1.22474487139 +HADES [STEAM] account', 'Hades', true],
   ['PowerWash Simulator +Portal 2', 'Portal 2', true],
   ['🔥 Portal 2 | Steam RU+UA+KZ+CIS 🔥', 'Portal 2', true],
   ['Portal 1 + Portal 2 / Rent an account Steam online / Without Guard', 'Portal 2', true],
@@ -73,6 +72,41 @@ const relevance: [string, string, boolean][] = [
   // Not the game at all.
   ['Left 4 Dead 2 helper by BauntiCheats', 'Left 4 Dead 2', false],
   ['Left 4 Dead 2 | Steam | Global', 'Left 4 Dead 2', true],
+
+  // One-word names: any other game containing the word looks like a match, so
+  // the name has to lead the listing and stand alone in its segment.
+  ['Rust Bucket', 'Rust', false],
+  ['Cosmic Dust & Rust * STEAM RU АВТО', 'Rust', false],
+  ['Ash & Rust', 'Rust', false],
+  ['Nova | Rust Coat | Поношенное', 'Rust', false],
+  ['Portal Knights', 'Portal', false],
+  ['Tiny Robots: Portal Escape', 'Portal', false],
+  ['The Forest Cathedral', 'The Forest', false],
+  ['Obey the Rules: Forest', 'The Forest', false],
+  // The cost of that rule: a bundle really does contain the game, but leading
+  // with another game's name is indistinguishable from being another game.
+  ['NieR Replicant ver.1.22474487139 +HADES [STEAM] account', 'Hades', false],
+  // …and it must not eat ordinary listings for one-word titles.
+  ['⭐️ STEAM RUST ONLINE (Region Free) + BONUS', 'Rust', true],
+  ['Rust | Steam | Region Free', 'Rust', true],
+  ['Valheim STEAM GIFT FOR RUSSIA', 'Valheim', true],
+  ['DayZ Deluxe Edition', 'DayZ', true],
+  ['DayZ КЛЮЧ STEAM Весь мир + РФ', 'DayZ', true],
+  ['Palworld ROW AUTO', 'Palworld', true],
+  ['Among Us Аккаунт ПОЛНЫЙ ДОСТУП + ПОЧТА', 'Among Us', true],
+  ['Battlefield V Definitive Edition STEAM AUTODELIVERY', 'Battlefield™ V', true],
+  ['Terraria общий доступ', 'Terraria', true],
+
+  // Per-game currency, sold for a rouble or two. These undercut every real
+  // listing, so they surface at the top of any "cheapest"/"biggest saving" view.
+  ['Path of Exile 2 Сферы Стандарт', 'Path of Exile 2', false],
+  ['Path of Exile 2 Runes of Aldur - Божественные сферы', 'Path of Exile 2', false],
+  ['Path of Exile 2 Divine Orb Divine Orbs', 'Path of Exile 2', false],
+  ['LAST EPOCH ЗОЛОТО', 'Last Epoch', false],
+  ['Hogwarts Legacy + МНОГО ИГР ОПИСАНИЕ', 'Hogwarts Legacy', false],
+  ['Path of Exile 2 | Steam | Global', 'Path of Exile 2', true],
+  ['Last Epoch Steam Key RU', 'Last Epoch', true],
+  ['Hogwarts Legacy (Steam Gift RU)', 'Hogwarts Legacy', true],
 ];
 
 // ── KEY / GIFT / ACCOUNT from the title ─────────────────────────────────────

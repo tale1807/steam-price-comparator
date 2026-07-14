@@ -6,36 +6,110 @@
       "label": "Russia",
       "flag": "🇷🇺",
       "steamCc": "ru",
-      "currency": { "code": "RUB", "symbol": "₽" },
-      "stores": ["Plati.market", "Steambuy", "Steampay", "GGSel", "Kupikod", "Zaka-Zaka", "Gabe Store", "igm.gg", "Gama", "Buka"]
+      "currency": {
+        "code": "RUB",
+        "symbol": "₽"
+      },
+      "stores": [
+        "Plati.market",
+        "Steambuy",
+        "Steampay",
+        "GGSel",
+        "Kupikod",
+        "Zaka-Zaka",
+        "Gabe Store",
+        "igm.gg",
+        "Gama",
+        "Buka"
+      ]
     },
     "BY": {
       "label": "Belarus",
       "flag": "🇧🇾",
       "steamCc": "by",
-      "currency": { "code": "BYN", "symbol": "Br" },
-      "stores": ["Plati.market", "Steambuy", "Steampay", "GGSel", "Kupikod", "Zaka-Zaka", "Gabe Store", "igm.gg", "Gama", "Buka"]
+      "currency": {
+        "code": "BYN",
+        "symbol": "Br"
+      },
+      "stores": [
+        "Plati.market",
+        "Steambuy",
+        "Steampay",
+        "GGSel",
+        "Kupikod",
+        "Zaka-Zaka",
+        "Gabe Store",
+        "igm.gg",
+        "Gama",
+        "Buka",
+        "Yuplay"
+      ]
     },
     "KZ": {
       "label": "Kazakhstan",
       "flag": "🇰🇿",
       "steamCc": "kz",
-      "currency": { "code": "KZT", "symbol": "₸" },
-      "stores": ["Plati.market", "Steambuy", "Steampay", "GGSel", "Zaka-Zaka", "Gama", "Kupikod", "igm.gg", "Buka", "Gabe Store"]
+      "currency": {
+        "code": "KZT",
+        "symbol": "₸"
+      },
+      "stores": [
+        "Plati.market",
+        "Steambuy",
+        "Steampay",
+        "GGSel",
+        "Zaka-Zaka",
+        "Gama",
+        "Kupikod",
+        "igm.gg",
+        "Buka",
+        "Gabe Store",
+        "Yuplay"
+      ]
     },
     "UA": {
       "label": "Ukraine",
       "flag": "🇺🇦",
       "steamCc": "ua",
-      "currency": { "code": "UAH", "symbol": "₴" },
-      "stores": ["Plati.market", "Kupikod", "GGSel", "Eneba", "Kinguin", "Gamivo", "Instant Gaming", "Difmark", "K4G", "HRKGame"]
+      "currency": {
+        "code": "UAH",
+        "symbol": "₴"
+      },
+      "stores": [
+        "Plati.market",
+        "Kupikod",
+        "GGSel",
+        "Eneba",
+        "Kinguin",
+        "Gamivo",
+        "Instant Gaming",
+        "Difmark",
+        "K4G",
+        "HRKGame",
+        "Yuplay"
+      ]
     },
     "US": {
       "label": "United States",
       "flag": "🇺🇸",
       "steamCc": "us",
-      "currency": { "code": "USD", "symbol": "$" },
-      "stores": ["Kinguin", "G2A", "Eneba", "Gamivo", "Instant Gaming", "HRKGame", "K4G", "Difmark", "CDKeys", "Green Man Gaming"]
+      "currency": {
+        "code": "USD",
+        "symbol": "$"
+      },
+      "stores": [
+        "Yuplay",
+        "Kinguin",
+        "G2A",
+        "Eneba",
+        "Gamivo",
+        "Instant Gaming",
+        "HRKGame",
+        "K4G",
+        "Difmark",
+        "CDKeys",
+        "Green Man Gaming"
+      ]
     }
   }
 }

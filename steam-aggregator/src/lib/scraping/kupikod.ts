@@ -1,85 +1,100 @@
-import { launchScraper, closeScraper } from './scraper';
+import type { ScrapeContext, ScrapedOffer } from './registry';
 
-interface ScrapedOffer {
-  url: string;
-  title: string;
-  currentPrice: number;
-  originalPrice?: number;
-  discountPercent?: number;
-  region: string;
-  type: string;
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+interface KupikodGame {
+  name?: string;
+  slug?: string;
+  /** Steam appId, as a string ("620"). */
+  external_id?: string;
+  /** Cheapest price per currency: rub, kzt, uah, try, ars, cis. */
+  min_price?: Record<string, number | null>;
+  min_old_price?: Record<string, number | null>;
+  is_unbuyable?: boolean;
 }
 
-export async function scrapeKupikod(searchQuery: string): Promise<ScrapedOffer[]> {
-  const { browser, page } = await launchScraper();
-  const results: ScrapedOffer[] = [];
+/**
+ * Kupikod's `name` filter is a literal substring match on the stored name, not a
+ * tokenised search — "Mafia: Definitive Edition" hits, "Mafia Definitive
+ * Edition" returns nothing. So a trademark symbol inside the name silently
+ * breaks the query: their record is "HELLDIVERS™ 2", and Steam's title of
+ * "HELLDIVERS™ 2" only matches because the symbol is in the same place. Cutting
+ * at the symbol ("HELLDIVERS") matches whatever follows it.
+ */
+function searchableTitle(title: string): string {
+  return title.split(/[™®©]/)[0].trim() || title;
+}
 
+/**
+ * Kupikod (steam.kupikod.com) sells Steam **gifts**: a bot adds you on Steam and
+ * sends the game ("Способ получения: Steam Gift"). Its backend has a clean JSON
+ * search — GET /backend/api/games?name=… — and, alone among the stores we
+ * scrape, tags every entry with the Steam appId.
+ *
+ * So this one skips the title heuristics and matches on the appId. That matters:
+ * a search for "Portal 2" returns two entries *both named* "Portal 2" — appId
+ * 620 at 408₽, and an unrelated 659 at 73₽ that any title-based rule would
+ * happily report as the cheapest price for Portal 2.
+ *
+ * (The catalogue previously listed Kupikod as retired after its public search
+ * URL started 404ing. The backend API is alive.)
+ *
+ * Coverage caveat: this search doesn't return everything the store sells. Hades
+ * has a live product page at /ru-ru/games/hades (appId 1145360, 579₽) that the
+ * API never lists, so we report no Kupikod offer for it. The other endpoint the
+ * site uses, /api/catalog/compat/gifts/games, lists all ~112k products but
+ * carries no appId and ignores `name`, so it can't be matched against safely.
+ * Missing an offer is the acceptable failure here; guessing the wrong one isn't.
+ */
+export async function scrapeKupikod({ title, steamAppId }: ScrapeContext): Promise<ScrapedOffer[]> {
   try {
-    let interceptedData: any = null;
+    // Ask for the whole result set. Their `name` search matches substrings and
+    // orders by newest, so an older game lands last: "rust" returns 109 hits
+    // (Trust Issues, Pizza Crust, …) with Rust itself at index 108. Anything
+    // less than the full set silently misses it.
+    //
+    // The cost is real — a one-word title pulls ~2MB and takes ~12s, brushing
+    // the per-store timeout in `scrape-all`. Broad titles may therefore drop
+    // Kupikod on a first page view and get it from the next `npm run sync`,
+    // which has no timeout. Specific titles are cheap ("Portal 2" → 2 hits, 90KB).
+    const res = await fetch(
+      `https://steam.kupikod.com/backend/api/games?name=${encodeURIComponent(
+        searchableTitle(title)
+      )}&per_page=300`,
+      { headers: { 'User-Agent': UA, Accept: 'application/json' } }
+    );
+    if (!res.ok) return [];
 
-    // Intercept Kupikod's internal Next.js/API calls for search
-    page.on('response', async (response) => {
-      const url = response.url();
-      // Kupikod often calls an API endpoint or loads a Next.js _next/data JSON
-      if ((url.includes('api') && url.includes('search')) || url.includes('_next/data')) {
-          try {
-             const json = await response.json();
-             // Just capture everything that looks like it might contain products
-             if (json && JSON.stringify(json).toLowerCase().includes(searchQuery.toLowerCase())) {
-                 interceptedData = json;
-             }
-          } catch(e) {}
-      }
-    });
+    const json = await res.json();
+    const games: KupikodGame[] = Array.isArray(json?.data) ? json.data : [];
 
-    const encodedQuery = encodeURIComponent(searchQuery);
-    await page.goto(`https://steam.kupikod.com/ru/search?query=${encodedQuery}`, { waitUntil: 'networkidle', timeout: 30000 });
+    const match = games.find((g) => g.external_id === String(steamAppId));
+    if (!match?.slug || match.is_unbuyable) return [];
 
-    // As a fallback, try to parse the DOM if intercepting didn't get what we need easily
-    const items = await page.$$eval('a[href*="/product/"]', els => {
-        return els.map(el => {
-            const href = el.getAttribute('href') || "";
-            // Very basic DOM parsing for Kupikod, assuming class structures
-            const textContent = el.textContent || "";
-            // Find price by looking for ₽ or ruble symbol
-            const match = textContent.match(/(\d[\d\s]*)\s*[₽р]/);
-            const price = match ? parseInt(match[1].replace(/\s/g, '')) : 0;
-            return { href, textContent, price };
-        });
-    });
+    // Offers are stored in RUB across every store, and Kupikod prices per currency.
+    const price = match.min_price?.rub;
+    if (!price || price <= 0) return [];
 
-    for (const item of items) {
-        if (item.price === 0) continue;
+    const was = match.min_old_price?.rub;
+    const discounted = typeof was === 'number' && was > price;
 
-        const titleLower = item.textContent.toLowerCase();
-
-        // Relevance check
-        if (!titleLower.includes(searchQuery.toLowerCase().split(' ')[0])) continue;
-
-        let region = "RU";
-        let type = "GIFT"; // Kupikod is primarily gifts
-
-        if (titleLower.includes('ключ') || titleLower.includes('key')) type = "KEY";
-        if (titleLower.includes('global') || titleLower.includes('row')) region = "GLOBAL";
-        if (titleLower.includes('cis') || titleLower.includes('снг')) region = "CIS";
-
-        const fullUrl = item.href.startsWith('http') ? item.href : `https://steam.kupikod.com${item.href}`;
-
-        results.push({
-            url: fullUrl,
-            title: item.textContent.trim().slice(0, 200),
-            currentPrice: item.price,
-            region,
-            type
-        });
-    }
-
+    return [
+      {
+        url: `https://steam.kupikod.com/ru-ru/games/${match.slug}`,
+        title: match.name || title,
+        currentPrice: price,
+        originalPrice: discounted ? was : undefined,
+        discountPercent: discounted ? Math.round((1 - price / was) * 100) : undefined,
+        currency: 'RUB', // we read min_price.rub
+        // Kupikod gifts to whichever region your Steam account is in; RU is the
+        // storefront whose price we read here.
+        region: 'RU',
+        type: 'GIFT',
+      },
+    ];
   } catch (error) {
-     console.error("Kupikod scraping failed:", error);
-  } finally {
-     await closeScraper(browser);
+    console.error('Kupikod scraping failed:', error);
+    return [];
   }
-
-  // Sort by price and take top 5
-  return results.sort((a, b) => a.currentPrice - b.currentPrice).slice(0, 5);
 }

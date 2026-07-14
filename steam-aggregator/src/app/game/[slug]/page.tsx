@@ -8,7 +8,7 @@ import { ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getRegion, type Region } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
-import { getRubRates, formatRegionalPrice, type Rates, type Currency } from "@/lib/currency";
+import { getRubRates, formatPrice, type Rates, type Currency } from "@/lib/currency";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import Link from "next/link";
@@ -29,15 +29,31 @@ type OfferWithStore = {
   title: string | null;
   url: string;
   currentPrice: number;
+  currency: string;
   region: string;
   type: string;
   store: { name: string };
 };
 
+// Prices are only ever compared within a section: a rental is temporary access
+// to someone else's account, so it isn't the same purchase as a key you keep.
 const SECTIONS: { type: string; label: string; blurb: string }[] = [
-  { type: "KEY", label: "Steam Keys", blurb: "A key you activate on your own Steam account." },
-  { type: "GIFT", label: "Steam Gifts", blurb: "Sent as a Steam gift that you accept." },
-  { type: "ACCOUNT", label: "Accounts & Rentals", blurb: "Play on a shared/rented account — usually cheapest." },
+  {
+    type: "KEY",
+    label: "Steam Keys",
+    blurb: "A key you activate on your own Steam account. The game stays yours.",
+  },
+  {
+    type: "GIFT",
+    label: "Steam Gifts",
+    blurb: "Sent as a Steam gift that you accept. The game stays yours.",
+  },
+  {
+    type: "ACCOUNT",
+    label: "Accounts & Rentals",
+    blurb:
+      "Temporary access to a shared account. Much cheaper, but you don't own the game and can lose access — check the seller's terms.",
+  },
 ];
 
 function OfferSection({
@@ -83,7 +99,7 @@ function OfferSection({
                   </TableCell>
                   <TableCell>{offer.region}</TableCell>
                   <TableCell className="text-right font-bold whitespace-nowrap">
-                    {formatRegionalPrice(offer.currentPrice, currency, rates)}
+                    {formatPrice(offer.currentPrice, offer.currency, currency, rates)}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button asChild size="sm">
@@ -144,7 +160,8 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
     prisma.offer.findMany({
       where: { gameId: game.id, isAvailable: true, store: { name: { in: region.stores } } },
       include: { store: true },
-      orderBy: { currentPrice: "asc" },
+      // priceRub, not currentPrice: stores price in different currencies.
+      orderBy: { priceRub: "asc" },
     }),
     getRubRates(),
   ]);
