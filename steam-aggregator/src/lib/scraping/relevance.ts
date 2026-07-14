@@ -32,6 +32,21 @@ const FULL_GAME_MARKERS = [
   'goty', 'all dlc', '+ dlc', 'game+dlc', 'base game', 'полн',
 ];
 
+// Articles/prepositions that listings often drop; not required for a match.
+const STOPWORDS = new Set(['the', 'a', 'an', 'of', 'and']);
+
+// Multi-character roman numerals only (single i/v/x are too ambiguous). Used to
+// tell entries in a series apart (Mafia vs Mafia III).
+const ROMAN: Record<string, number> = {
+  ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9,
+};
+// Words that mean a trailing number is a quantity, not a sequel ("2 DLC").
+const QUANTITY_AFTER = new Set([
+  'dlc', 'dlcs', 'key', 'keys', 'ключ', 'ключа', 'ключей', 'игр', 'игры',
+  'games', 'game', 'pack', 'packs', 'шт', 'штук', 'аккаунт', 'бонус', 'bonus',
+  'copies', 'копий', 'копии',
+]);
+
 function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -40,11 +55,12 @@ function normalize(s: string): string {
     .trim();
 }
 
-// Significant tokens of the game title: any number, or any word >= 3 chars.
+// Significant tokens of the game title: any number, or any word >= 3 chars
+// that isn't a stopword.
 function titleTokens(gameTitle: string): string[] {
   return normalize(gameTitle)
     .split(' ')
-    .filter((t) => /^\d+$/.test(t) || t.length >= 3);
+    .filter((t) => (/^\d+$/.test(t) || t.length >= 3) && !STOPWORDS.has(t));
 }
 
 function hasToken(norm: string, token: string): boolean {
@@ -55,6 +71,26 @@ function hasToken(norm: string, token: string): boolean {
     return ` ${norm} `.includes(` ${token} `);
   }
   return norm.includes(token);
+}
+
+// Sequel/series numbers present in a title (roman numerals + small integers),
+// excluding years and quantities.
+function sequelNumbers(title: string): Set<number> {
+  const toks = normalize(title).split(' ');
+  const nums = new Set<number>();
+  toks.forEach((t, i) => {
+    if (ROMAN[t] !== undefined) {
+      nums.add(ROMAN[t]);
+      return;
+    }
+    if (/^\d{1,2}$/.test(t)) {
+      const n = Number(t);
+      if (n < 2) return; // "1" rarely marks a sequel; avoids false splits
+      if (QUANTITY_AFTER.has(toks[i + 1])) return; // "2 DLC", "3 keys"
+      nums.add(n);
+    }
+  });
+  return nums;
 }
 
 export function isSteamListing(listingTitle: string): boolean {
@@ -68,10 +104,17 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
   // 1. Every significant token of the game title must be present.
   if (!titleTokens(gameTitle).every((tok) => hasToken(norm, tok))) return false;
 
-  // 2. Reject non-game products (currency, boosting, gift cards, …).
+  // 2. Reject a different entry in the same series: the listing must not carry a
+  //    sequel number the game doesn't (e.g. "Mafia III" for "Mafia").
+  const gameNums = sequelNumbers(gameTitle);
+  for (const n of Array.from(sequelNumbers(listingTitle))) {
+    if (!gameNums.has(n)) return false;
+  }
+
+  // 3. Reject non-game products (currency, boosting, gift cards, …).
   if (NON_GAME_MARKERS.some((m) => norm.includes(m))) return false;
 
-  // 3. Reject standalone DLC/expansions, but keep full editions and
+  // 4. Reject standalone DLC/expansions, but keep full editions and
   //    base-game + DLC bundles.
   const hasDlc = DLC_MARKERS.some((m) => norm.includes(m));
   const hasFullGame = FULL_GAME_MARKERS.some((m) => norm.includes(m));
@@ -83,7 +126,12 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
 /** Classify a listing as KEY / GIFT / ACCOUNT from its title. */
 export function classifyType(title: string): string {
   const s = title.toLowerCase();
-  if (/(account|аккаунт|акк |rent|аренда|rental|оффлайн|offline activation)/.test(s)) return "ACCOUNT";
+  if (
+    /(account|аккаунт|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/.test(
+      s
+    )
+  )
+    return "ACCOUNT";
   if (/(gift|гифт|подарок)/.test(s)) return "GIFT";
   return "KEY";
 }

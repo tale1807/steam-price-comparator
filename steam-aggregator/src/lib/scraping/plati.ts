@@ -1,5 +1,5 @@
 import { launchScraper, closeScraper } from './scraper';
-import { isRelevant, isSteamListing } from './relevance';
+import { isRelevant, isSteamListing, classifyType, classifyRegion } from './relevance';
 
 interface ScrapedOffer {
   url: string;
@@ -9,22 +9,6 @@ interface ScrapedOffer {
   discountPercent?: number;
   region: string;
   type: string;
-}
-
-const ACCOUNT_MARKERS = ['account', 'аккаунт', 'акк ', 'rent', 'аренда', 'rental', 'оффлайн', 'offline activation'];
-const GIFT_MARKERS = ['gift', 'гифт', 'подарок'];
-
-function classifyType(title: string): string {
-  if (ACCOUNT_MARKERS.some((m) => title.includes(m))) return 'ACCOUNT';
-  if (GIFT_MARKERS.some((m) => title.includes(m))) return 'GIFT';
-  return 'KEY';
-}
-
-function classifyRegion(title: string): string {
-  if (title.includes('global') || title.includes('row') || title.includes('worldwide')) return 'GLOBAL';
-  if (title.includes('cis') || title.includes('снг')) return 'CIS';
-  if (title.includes('not ru') || title.includes('не для рф')) return 'CIS';
-  return 'RU';
 }
 
 async function fetchPlatiItems(page: any, query: string): Promise<any[]> {
