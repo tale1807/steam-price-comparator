@@ -1,3 +1,4 @@
+import type { ScrapeContext } from './registry';
 import {
   isRelevant,
   isSteamListingWithDescription,
@@ -36,10 +37,10 @@ async function fetchPlatiItems(query: string): Promise<any[]> {
  * since account rentals rarely surface in the default search but are often the
  * cheapest option.
  */
-export async function scrapePlati(
-  searchQuery: string,
-  dlcNames: string[] = []
-): Promise<ScrapedOffer[]> {
+export async function scrapePlati({
+  title: searchQuery,
+  dlcNames,
+}: ScrapeContext): Promise<ScrapedOffer[]> {
   const byType: Record<string, ScrapedOffer[]> = { KEY: [], GIFT: [], ACCOUNT: [] };
 
   try {

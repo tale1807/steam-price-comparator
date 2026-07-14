@@ -1,3 +1,4 @@
+import type { ScrapeContext } from './registry';
 import { isRelevant, isSteamListing, classifyType, classifyRegion } from './relevance';
 
 interface ScrapedOffer {
@@ -20,10 +21,10 @@ const UA =
  * price_wmr is the RUB price; item.url is a catalog slug. The results mix in
  * GOG/console/currency listings, which the shared relevance filter removes.
  */
-export async function scrapeGgsel(
-  searchQuery: string,
-  dlcNames: string[] = []
-): Promise<ScrapedOffer[]> {
+export async function scrapeGgsel({
+  title: searchQuery,
+  dlcNames,
+}: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch('https://api.ggsel.com/elastic/goods/query', {

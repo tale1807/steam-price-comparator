@@ -1,3 +1,4 @@
+import type { ScrapeContext } from './registry';
 import { isRelevant, classifyType, classifyRegion } from './relevance';
 
 interface ScrapedOffer {
@@ -31,10 +32,10 @@ interface SteambuyItem {
  * `is_gift`, and per-currency prices — so we can drop GOG keys and DLC listings
  * cleanly. No Playwright needed.
  */
-export async function scrapeSteambuy(
-  searchQuery: string,
-  dlcNames: string[] = []
-): Promise<ScrapedOffer[]> {
+export async function scrapeSteambuy({
+  title: searchQuery,
+  dlcNames,
+}: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(`https://steambuy.com/catalog/?q=${encodeURIComponent(searchQuery)}`, {

@@ -82,7 +82,11 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
   const stores = await prisma.store.findMany();
   const storeId = new Map(stores.map((s) => [s.name, s.id]));
 
-  const perStore = await scrapeGameOffers(game.title, parseDlcNames(game.dlcNames));
+  const perStore = await scrapeGameOffers({
+    title: game.title,
+    steamAppId: game.steamAppId,
+    dlcNames: parseDlcNames(game.dlcNames),
+  });
   for (const { storeName, offers } of perStore) {
     const sid = storeId.get(storeName);
     if (!sid) continue;

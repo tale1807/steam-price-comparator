@@ -16,7 +16,11 @@ async function updateOffersForGame(game: any, storesByName: Map<string, { id: st
     }
 
     console.log(`  Scraping ${entry.name}...`);
-    const results = await scraper(game.title, parseDlcNames(game.dlcNames));
+    const results = await scraper({
+      title: game.title,
+      steamAppId: game.steamAppId,
+      dlcNames: parseDlcNames(game.dlcNames),
+    });
 
     for (const offer of results) {
       await prisma.offer.upsert({

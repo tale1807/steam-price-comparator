@@ -2,6 +2,7 @@ import { scrapePlati } from './plati';
 import { scrapeSteambuy } from './steambuy';
 import { scrapeSteampay } from './steampay';
 import { scrapeGgsel } from './ggsel';
+import { scrapeKupikod } from './kupikod';
 import { getStoreCatalog } from '../stores';
 
 export interface ScrapedOffer {
@@ -14,12 +15,21 @@ export interface ScrapedOffer {
   type: string;
 }
 
-export type ScrapeFn = (query: string, dlcNames?: string[]) => Promise<ScrapedOffer[]>;
+/** What a scraper is given about the game it's looking for. */
+export interface ScrapeContext {
+  title: string;
+  /** Steam appId. A store that exposes it can match exactly — see `kupikod`. */
+  steamAppId: number;
+  /** Steam's DLC names for this game (`Game.dlcNames`). */
+  dlcNames: string[];
+}
+
+export type ScrapeFn = (ctx: ScrapeContext) => Promise<ScrapedOffer[]>;
 
 // Implemented scrapers, keyed by the `scraper` id used in stores.json.
 // Stores whose id is missing here (or null in the catalog) are "pending":
 // catalogued and shown in coverage, but with no live offers until a scraper
-// is built. Kupikod is intentionally pending — its endpoint was retired.
+// is built.
 //
 // All scrapers are plain `fetch` (no Playwright), so this is safe to import
 // from the Next app / route handlers for on-demand scraping.
@@ -28,6 +38,7 @@ const SCRAPERS: Record<string, ScrapeFn> = {
   steambuy: scrapeSteambuy,
   steampay: scrapeSteampay,
   ggsel: scrapeGgsel,
+  kupikod: scrapeKupikod,
 };
 
 export function getScraperForStore(name: string): ScrapeFn | null {

@@ -1,3 +1,4 @@
+import type { ScrapeContext } from './registry';
 import { isRelevant, isSteamListing, classifyType, classifyRegion } from './relevance';
 
 interface ScrapedOffer {
@@ -18,10 +19,10 @@ const UA =
  * -> { products: [{ url, title, activation, is_available, prices: { rub, ... } }] }
  * Prices are already in RUB. We keep only STEAM-activation, in-stock listings.
  */
-export async function scrapeSteampay(
-  searchQuery: string,
-  dlcNames: string[] = []
-): Promise<ScrapedOffer[]> {
+export async function scrapeSteampay({
+  title: searchQuery,
+  dlcNames,
+}: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(`https://steampay.com/api/search?query=${encodeURIComponent(searchQuery)}`, {
