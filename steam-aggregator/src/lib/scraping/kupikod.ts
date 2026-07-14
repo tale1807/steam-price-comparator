@@ -86,6 +86,7 @@ export async function scrapeKupikod({ title, steamAppId }: ScrapeContext): Promi
         currentPrice: price,
         originalPrice: discounted ? was : undefined,
         discountPercent: discounted ? Math.round((1 - price / was) * 100) : undefined,
+        currency: 'RUB', // we read min_price.rub
         // Kupikod gifts to whichever region your Steam account is in; RU is the
         // storefront whose price we read here.
         region: 'RU',

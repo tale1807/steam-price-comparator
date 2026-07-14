@@ -10,6 +10,8 @@ export interface ScrapedOffer {
   title: string;
   currentPrice: number;
   originalPrice?: number;
+  /** ISO code of currentPrice. Required: not every store prices in roubles. */
+  currency: string;
   discountPercent?: number;
   region: string;
   type: string;

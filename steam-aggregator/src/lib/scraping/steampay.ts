@@ -1,15 +1,5 @@
-import type { ScrapeContext } from './registry';
+import type { ScrapeContext, ScrapedOffer } from './registry';
 import { isRelevant, isSteamListing, classifyType, classifyRegion } from './relevance';
-
-interface ScrapedOffer {
-  url: string;
-  title: string;
-  currentPrice: number;
-  originalPrice?: number;
-  discountPercent?: number;
-  region: string;
-  type: string;
-}
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -45,6 +35,7 @@ export async function scrapeSteampay({
         url: p.url,
         title,
         currentPrice: price,
+        currency: 'RUB', // Steampay prices in roubles (prices.rub)
         region: classifyRegion(title),
         type: classifyType(title),
       });

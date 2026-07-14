@@ -51,9 +51,19 @@ model Offer {
 
   url               String   @unique
   title             String?  // The seller's listing title, e.g. "Cyberpunk 2077 | Steam Key GLOBAL"
+
+  // What the seller charges, in the currency they charge it in. Most stores are
+  // RU-market and price in roubles, but not all (Yuplay quotes EUR only).
   currentPrice      Float
   originalPrice     Float?
+  currency          String   @default("RUB") // ISO code of currentPrice/originalPrice
   discountPercent   Int?
+
+  // currentPrice normalised to RUB at write time. Exists so offers from stores
+  // in different currencies can be ordered and aggregated against each other in
+  // SQL — "cheapest offer" is meaningless across mixed currencies. Display uses
+  // currentPrice + currency; only ranking uses this.
+  priceRub          Float    @default(0)
 
   region            String   @default("RU") // e.g. "GLOBAL", "RU", "CIS"
   type              String   @default("KEY") // e.g. "KEY", "GIFT", "ACCOUNT"

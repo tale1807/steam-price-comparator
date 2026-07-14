@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { getRegion } from "@/lib/region";
-import { getRubRates, formatRegionalPrice } from "@/lib/currency";
+import { getRubRates, formatPrice } from "@/lib/currency";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,24 +47,27 @@ export default async function GamesPage({
   // access, so pricing it against a key you own forever isn't a comparison —
   // and rentals are cheaper almost every time, so a single "from" number would
   // be a rental for most games.
-  const cheapest = await prisma.offer.groupBy({
-    by: ["gameId", "type"],
+  // Ranked on priceRub, the RUB-normalised column: stores don't all price in the
+  // same currency, so comparing raw `currentPrice` across them is meaningless.
+  const cheapest = await prisma.offer.findMany({
     where: {
       gameId: { in: games.map((g) => g.id) },
       isAvailable: true,
       store: { name: { in: region.stores } },
     },
-    _min: { currentPrice: true },
+    select: { gameId: true, type: true, currentPrice: true, currency: true, priceRub: true },
+    orderBy: { priceRub: "asc" },
   });
 
-  const ownPrice = new Map<string, number>();
-  const rentPrice = new Map<string, number>();
+  type Cheapest = { amount: number; currency: string };
+  const ownPrice = new Map<string, Cheapest>();
+  const rentPrice = new Map<string, Cheapest>();
   for (const row of cheapest) {
-    const price = row._min.currentPrice;
-    if (price == null) continue;
+    // Ordered by priceRub, so the first of each kind is the cheapest.
     const target = row.type === "ACCOUNT" ? rentPrice : ownPrice;
-    const current = target.get(row.gameId);
-    if (current == null || price < current) target.set(row.gameId, price);
+    if (!target.has(row.gameId)) {
+      target.set(row.gameId, { amount: row.currentPrice, currency: row.currency });
+    }
   }
 
   const rates = await getRubRates();
@@ -128,7 +131,7 @@ export default async function GamesPage({
                       {own != null ? (
                         <div>
                           <span className="font-semibold text-green-500">
-                            from {formatRegionalPrice(own, region.currency, rates)}
+                            from {formatPrice(own.amount, own.currency, region.currency, rates)}
                           </span>
                           <span className="text-muted-foreground"> to own</span>
                         </div>
@@ -140,7 +143,7 @@ export default async function GamesPage({
                       {rent != null && (
                         <div className="text-muted-foreground">
                           or rent an account from{" "}
-                          {formatRegionalPrice(rent, region.currency, rates)}
+                          {formatPrice(rent.amount, rent.currency, region.currency, rates)}
                         </div>
                       )}
                     </div>

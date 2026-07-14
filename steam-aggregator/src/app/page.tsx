@@ -1,7 +1,7 @@
 import { SearchBar } from "./components/search-bar";
 import { prisma } from "@/lib/db/prisma";
 import { getRegion } from "@/lib/region";
-import { getRubRates, formatRegionalPrice } from "@/lib/currency";
+import { getRubRates, formatPrice, convert } from "@/lib/currency";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -39,10 +39,12 @@ export default async function Home() {
     include: { game: true, store: true },
   });
 
+  // Compared on priceRub, the RUB-normalised column — stores don't share a
+  // currency, so raw `currentPrice` isn't comparable between them.
   const bestByGame = new Map<string, (typeof candidates)[number]>();
   for (const offer of candidates) {
     const incumbent = bestByGame.get(offer.gameId);
-    if (!incumbent || offer.currentPrice < incumbent.currentPrice) {
+    if (!incumbent || offer.priceRub < incumbent.priceRub) {
       bestByGame.set(offer.gameId, offer);
     }
   }
@@ -53,11 +55,9 @@ export default async function Home() {
   // to a visitor in Kazakhstan or the US would be a claim about a store they
   // don't buy from.
   const shortlist = Array.from(bestByGame.values())
-    .filter((o) => o.currentPrice < o.game.steamPriceRu!)
-    .sort((a, b) => a.currentPrice / a.game.steamPriceRu! - b.currentPrice / b.game.steamPriceRu!)
+    .filter((o) => o.priceRub < o.game.steamPriceRu!)
+    .sort((a, b) => a.priceRub / a.game.steamPriceRu! - b.priceRub / b.game.steamPriceRu!)
     .slice(0, 8);
-
-  const rubToLocal = region.currency.code === 'RUB' ? 1 : rates[region.currency.code];
 
   const priced = await Promise.all(
     shortlist.map(async (offer) => ({
@@ -69,8 +69,9 @@ export default async function Home() {
   const hotDeals = priced
     .flatMap(({ offer, steam }) => {
       // Not sold on this storefront, or we can't convert — no honest comparison.
-      if (!steam.available || steam.isFree || !steam.price || !rubToLocal) return [];
-      const localPrice = offer.currentPrice * rubToLocal;
+      if (!steam.available || steam.isFree || !steam.price) return [];
+      const localPrice = convert(offer.currentPrice, offer.currency, region.currency.code, rates);
+      if (localPrice == null) return [];
       const saving = Math.round((1 - localPrice / steam.price) * 100);
       if (saving <= 0) return [];
       return [{ offer, steam, saving }];
@@ -121,7 +122,7 @@ export default async function Home() {
                   <CardContent className="mt-auto pt-4 flex justify-between items-end">
                     <div>
                       <span className="text-2xl font-bold text-green-500">
-                        {formatRegionalPrice(offer.currentPrice, region.currency, rates)}
+                        {formatPrice(offer.currentPrice, offer.currency, region.currency, rates)}
                       </span>
                       <span className="text-sm line-through text-muted-foreground ml-2">
                         {steam.formatted}

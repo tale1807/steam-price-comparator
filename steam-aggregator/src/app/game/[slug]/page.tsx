@@ -8,7 +8,7 @@ import { ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { getRegion, type Region } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
-import { getRubRates, formatRegionalPrice, type Rates, type Currency } from "@/lib/currency";
+import { getRubRates, formatPrice, type Rates, type Currency } from "@/lib/currency";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import Link from "next/link";
@@ -29,6 +29,7 @@ type OfferWithStore = {
   title: string | null;
   url: string;
   currentPrice: number;
+  currency: string;
   region: string;
   type: string;
   store: { name: string };
@@ -98,7 +99,7 @@ function OfferSection({
                   </TableCell>
                   <TableCell>{offer.region}</TableCell>
                   <TableCell className="text-right font-bold whitespace-nowrap">
-                    {formatRegionalPrice(offer.currentPrice, currency, rates)}
+                    {formatPrice(offer.currentPrice, offer.currency, currency, rates)}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button asChild size="sm">
@@ -159,7 +160,8 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
     prisma.offer.findMany({
       where: { gameId: game.id, isAvailable: true, store: { name: { in: region.stores } } },
       include: { store: true },
-      orderBy: { currentPrice: "asc" },
+      // priceRub, not currentPrice: stores price in different currencies.
+      orderBy: { priceRub: "asc" },
     }),
     getRubRates(),
   ]);

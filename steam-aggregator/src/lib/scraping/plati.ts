@@ -1,20 +1,10 @@
-import type { ScrapeContext } from './registry';
+import type { ScrapeContext, ScrapedOffer } from './registry';
 import {
   isRelevant,
   isSteamListingWithDescription,
   classifyTypeWithDescription,
   classifyRegion,
 } from './relevance';
-
-interface ScrapedOffer {
-  url: string;
-  title: string;
-  currentPrice: number;
-  originalPrice?: number;
-  discountPercent?: number;
-  region: string;
-  type: string;
-}
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -69,6 +59,7 @@ export async function scrapePlati({
         url: item.url,
         title: rawTitle,
         currentPrice,
+        currency: 'RUB', // Plati prices in roubles (price_rur)
         region: classifyRegion(title),
         type,
       });
