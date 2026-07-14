@@ -65,14 +65,44 @@ function titleTokens(gameTitle: string): string[] {
     .filter((t) => (/^\d+$/.test(t) || t.length >= 3) && !STOPWORDS.has(t));
 }
 
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Match a token on word boundaries, treating a letter<->digit transition as a
+// boundary so joined spellings ("cyberpunk2077") still match both "cyberpunk"
+// and "2077" — but "portal" no longer matches "portals".
 function hasToken(norm: string, token: string): boolean {
-  // Short numbers (e.g. the "2" in "Helldivers 2") must match as a whole word so
-  // they don't accidentally match "2077", "PS2", etc. Everything else is a
-  // substring match so joined spellings ("cyberpunk2077") still count.
-  if (/^\d+$/.test(token) && token.length <= 2) {
-    return ` ${norm} `.includes(` ${token} `);
+  const isNum = /^\d+$/.test(token);
+  const before = isNum ? '(?<![0-9])' : '(?<![a-zа-яё])';
+  const after = isNum ? '(?![0-9])' : '(?![a-zа-яё])';
+  return new RegExp(`${before}${escapeRe(token)}${after}`, 'i').test(norm);
+}
+
+/**
+ * A number in a game title belongs to the word right before it ("Portal 2",
+ * "The Witcher 3"). Requiring that pair to stay adjacent in the listing rejects
+ * titles that merely happen to contain both words somewhere, e.g.
+ * "Half-Life 2 + Episode 1 + 2 + Portal" for the game "Portal 2".
+ */
+function keepsNumberAdjacency(norm: string, gameTitle: string): boolean {
+  const gameToks = normalize(gameTitle).split(' ');
+  const listToks = norm.split(' ');
+
+  for (let i = 1; i < gameToks.length; i++) {
+    const num = gameToks[i];
+    if (!/^\d+$/.test(num)) continue;
+    const prev = gameToks[i - 1];
+    if (/^\d+$/.test(prev)) continue; // "1 2" — nothing meaningful to anchor to
+
+    const adjacent = listToks.some(
+      (t, j) =>
+        (t === prev && listToks[j + 1] === num) || // "portal 2"
+        t === `${prev}${num}` // "portal2"
+    );
+    if (!adjacent) return false;
   }
-  return norm.includes(token);
+  return true;
 }
 
 // Sequel/series numbers present in a title (roman numerals + small integers),
@@ -103,8 +133,10 @@ export function isSteamListing(listingTitle: string): boolean {
 export function isRelevant(listingTitle: string, gameTitle: string): boolean {
   const norm = normalize(listingTitle);
 
-  // 1. Every significant token of the game title must be present.
+  // 1. Every significant token of the game title must be present, and any
+  //    number must still sit right after the word it belongs to.
   if (!titleTokens(gameTitle).every((tok) => hasToken(norm, tok))) return false;
+  if (!keepsNumberAdjacency(norm, gameTitle)) return false;
 
   // 2. Reject a different entry in the same series: the listing must not carry a
   //    sequel number the game doesn't (e.g. "Mafia III" for "Mafia").
@@ -132,7 +164,8 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
 export function classifyType(title: string): string {
   const s = title.toLowerCase();
   if (
-    /(account|аккаунт|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/.test(
+    // "accaunt"/"akkaunt" are common misspellings on RU marketplaces.
+    /(account|accaunt|akkaunt|аккаунт|аккаунтом|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/.test(
       s
     )
   )
