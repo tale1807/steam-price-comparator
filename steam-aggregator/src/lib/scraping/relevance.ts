@@ -49,6 +49,19 @@ const QUANTITY_AFTER = new Set([
   'copies', 'копий', 'копии',
 ]);
 
+// Words that may legitimately sit in front of the game's name in a listing —
+// seller boilerplate rather than part of another game's title.
+const BOILERPLATE_BEFORE = new Set([
+  'buy', 'купить', 'steam', 'стим', 'gift', 'гифт', 'подарок', 'key', 'keys',
+  'ключ', 'account', 'аккаунт', 'акк', 'аренда', 'rent', 'rental', 'offline',
+  'оффлайн', 'online', 'онлайн', 'new', 'новый', 'all', 'regions', 'region',
+  'регион', 'global', 'глобал', 'russia', 'россия', 'rus', 'cis', 'снг',
+  'autodelivery', 'auto', 'delivery', 'доставка', 'автодоставка', 'license',
+  'лицензия', 'sale', 'скидка', 'discount', 'best', 'лучший', 'game', 'games',
+  'игра', 'игры', 'для', 'pc', 'пк', 'free', 'бесплатно', 'lifetime', 'навсегда',
+  'warranty', 'гарантия', 'guard', 'mail', 'почта', 'нет', 'без', 'with',
+]);
+
 function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -65,14 +78,44 @@ function titleTokens(gameTitle: string): string[] {
     .filter((t) => (/^\d+$/.test(t) || t.length >= 3) && !STOPWORDS.has(t));
 }
 
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Match a token on word boundaries, treating a letter<->digit transition as a
+// boundary so joined spellings ("cyberpunk2077") still match both "cyberpunk"
+// and "2077" — but "portal" no longer matches "portals".
 function hasToken(norm: string, token: string): boolean {
-  // Short numbers (e.g. the "2" in "Helldivers 2") must match as a whole word so
-  // they don't accidentally match "2077", "PS2", etc. Everything else is a
-  // substring match so joined spellings ("cyberpunk2077") still count.
-  if (/^\d+$/.test(token) && token.length <= 2) {
-    return ` ${norm} `.includes(` ${token} `);
+  const isNum = /^\d+$/.test(token);
+  const before = isNum ? '(?<![0-9])' : '(?<![a-zа-яё])';
+  const after = isNum ? '(?![0-9])' : '(?![a-zа-яё])';
+  return new RegExp(`${before}${escapeRe(token)}${after}`, 'i').test(norm);
+}
+
+/**
+ * A number in a game title belongs to the word right before it ("Portal 2",
+ * "The Witcher 3"). Requiring that pair to stay adjacent in the listing rejects
+ * titles that merely happen to contain both words somewhere, e.g.
+ * "Half-Life 2 + Episode 1 + 2 + Portal" for the game "Portal 2".
+ */
+function keepsNumberAdjacency(norm: string, gameTitle: string): boolean {
+  const gameToks = normalize(gameTitle).split(' ');
+  const listToks = norm.split(' ');
+
+  for (let i = 1; i < gameToks.length; i++) {
+    const num = gameToks[i];
+    if (!/^\d+$/.test(num)) continue;
+    const prev = gameToks[i - 1];
+    if (/^\d+$/.test(prev)) continue; // "1 2" — nothing meaningful to anchor to
+
+    const adjacent = listToks.some(
+      (t, j) =>
+        (t === prev && listToks[j + 1] === num) || // "portal 2"
+        t === `${prev}${num}` // "portal2"
+    );
+    if (!adjacent) return false;
   }
-  return norm.includes(token);
+  return true;
 }
 
 // Sequel/series numbers present in a title (roman numerals + small integers),
@@ -95,6 +138,42 @@ function sequelNumbers(title: string): Set<number> {
   return nums;
 }
 
+/**
+ * Split a listing on punctuation/emoji, which sellers use to separate the game
+ * name from their own boilerplate ("⭐ All Regions ⭐ Hades | Steam Gift").
+ * Spaces are kept, so each piece is a run of plain words.
+ */
+function segments(listingTitle: string): string[] {
+  return listingTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё ]+/gi, '|')
+    .split('|')
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+/**
+ * Guard for short/generic names: a listing for a *different* game that merely
+ * contains the word ("Orpheus: Echo of Hades" for "Hades") has real words in
+ * front of the name inside the same punctuation-delimited segment. Seller
+ * boilerplate ("Steam Gift Russia — Hades") does not.
+ */
+function nameIsNotBuriedInAnotherTitle(listingTitle: string, gameTitle: string): boolean {
+  const first = titleTokens(gameTitle)[0];
+  if (!first) return true;
+
+  for (const seg of segments(listingTitle)) {
+    const toks = seg.split(' ');
+    const at = toks.findIndex((t) => hasToken(t, first));
+    if (at === -1) continue;
+    const intruder = toks
+      .slice(0, at)
+      .some((t) => /^[a-zа-яё]{3,}$/i.test(t) && !STOPWORDS.has(t) && !BOILERPLATE_BEFORE.has(t));
+    if (!intruder) return true; // found a segment where the name stands on its own
+  }
+  return false;
+}
+
 export function isSteamListing(listingTitle: string): boolean {
   const norm = normalize(listingTitle);
   return !NON_STEAM_MARKERS.some((m) => norm.includes(m));
@@ -103,8 +182,11 @@ export function isSteamListing(listingTitle: string): boolean {
 export function isRelevant(listingTitle: string, gameTitle: string): boolean {
   const norm = normalize(listingTitle);
 
-  // 1. Every significant token of the game title must be present.
+  // 1. Every significant token of the game title must be present, and any
+  //    number must still sit right after the word it belongs to.
   if (!titleTokens(gameTitle).every((tok) => hasToken(norm, tok))) return false;
+  if (!keepsNumberAdjacency(norm, gameTitle)) return false;
+  if (!nameIsNotBuriedInAnotherTitle(listingTitle, gameTitle)) return false;
 
   // 2. Reject a different entry in the same series: the listing must not carry a
   //    sequel number the game doesn't (e.g. "Mafia III" for "Mafia").
@@ -132,7 +214,8 @@ export function isRelevant(listingTitle: string, gameTitle: string): boolean {
 export function classifyType(title: string): string {
   const s = title.toLowerCase();
   if (
-    /(account|аккаунт|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/.test(
+    // "accaunt"/"akkaunt" are common misspellings on RU marketplaces.
+    /(account|accaunt|akkaunt|аккаунт|аккаунтом|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/.test(
       s
     )
   )

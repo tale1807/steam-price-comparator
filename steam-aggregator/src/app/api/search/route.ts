@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { searchSteamGames } from '@/lib/steam-search';
-import { ensureGame } from '@/lib/games';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -11,20 +10,15 @@ export async function GET(request: Request) {
   }
 
   try {
-    // Search the whole Steam store (any game), then make sure each result exists
-    // in our DB so the game page can resolve it by slug and scrape on demand.
+    // Search the whole Steam store (any game). Results are NOT written to the DB:
+    // a game only becomes tracked once the user opens it (see /api/games/resolve),
+    // which keeps the tracked catalog free of search noise.
     const steamResults = await searchSteamGames(query);
-    const games = await Promise.all(
-      steamResults.slice(0, 12).map((r) => ensureGame(r.appId, r.name))
-    );
-
     return NextResponse.json(
-      games.map((g) => ({
-        id: g.id,
-        slug: g.slug,
-        title: g.title,
-        steamAppId: g.steamAppId,
-        headerImage: g.headerImage,
+      steamResults.slice(0, 12).map((r) => ({
+        steamAppId: r.appId,
+        title: r.name,
+        headerImage: `https://cdn.steamstatic.com/steam/apps/${r.appId}/header.jpg`,
       }))
     );
   } catch (error) {

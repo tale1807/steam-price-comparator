@@ -1,25 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import Link from "next/link";
 
 interface GameResult {
-  id: string;
-  slug: string;
-  title: string;
   steamAppId: number;
+  title: string;
   headerImage: string | null;
 }
 
 export function SearchBar() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GameResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [openingAppId, setOpeningAppId] = useState<number | null>(null);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +38,27 @@ export function SearchBar() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // A game enters our catalog only when someone opens it, so resolve the Steam
+  // appId to a slug on click rather than linking straight to a page.
+  const openGame = async (game: GameResult) => {
+    setOpeningAppId(game.steamAppId);
+    try {
+      const res = await fetch("/api/games/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ steamAppId: game.steamAppId, title: game.title }),
+      });
+      if (res.ok) {
+        const { slug } = await res.json();
+        router.push(`/game/${slug}`);
+        return;
+      }
+    } catch (error) {
+      console.error("Failed to open game", error);
+    }
+    setOpeningAppId(null);
   };
 
   return (
@@ -61,7 +82,13 @@ export function SearchBar() {
       {results.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2 max-w-4xl mx-auto w-full">
           {results.map((game) => (
-            <Link key={game.id} href={`/game/${game.slug}`}>
+            <button
+              key={game.steamAppId}
+              type="button"
+              onClick={() => openGame(game)}
+              disabled={openingAppId !== null}
+              className="text-left disabled:opacity-60"
+            >
               <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full overflow-hidden pt-0">
                 {game.headerImage && (
                   <div className="aspect-[460/215] w-full overflow-hidden bg-muted">
@@ -74,10 +101,12 @@ export function SearchBar() {
                   </div>
                 )}
                 <CardHeader className="pb-4">
-                  <CardTitle className="text-lg line-clamp-1">{game.title}</CardTitle>
+                  <CardTitle className="text-lg line-clamp-1">
+                    {openingAppId === game.steamAppId ? "Loading prices..." : game.title}
+                  </CardTitle>
                 </CardHeader>
               </Card>
-            </Link>
+            </button>
           ))}
         </div>
       )}
