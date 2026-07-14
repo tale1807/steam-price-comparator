@@ -9,7 +9,7 @@ SteamPricesRU is a price-comparison aggregator specifically tailored for the Rus
 *   **Styling:** Tailwind CSS + shadcn/ui
 *   **Database ORM:** Prisma (v5)
 *   **Database Engine:** SQLite (for local MVP development)
-*   **Scraping Strategy:** Node.js with Playwright (stealth mode)
+*   **Scraping Strategy:** Lightweight `fetch`-based scrapers (JSON APIs / embedded data), run on demand at request time and cached
 
 ---
 
@@ -179,5 +179,6 @@ region's own currency from the Steam API.
 
 ## Architecture Notes
 
-*   **SEO & SSR:** Game detail pages are built as Next.js Server Components. They fetch data directly from the Prisma database on the server, ensuring full HTML content is rendered for search engine bots.
-*   **Scraping Constraints:** The scraping logic is designed to operate without paid residential proxies. It utilizes Playwright in stealth mode to bypass basic protections and intercept API responses where possible (e.g., Plati search endpoints).
+*   **Search any game (on demand):** The search box queries Steam's `storesearch` endpoint, so you can look up *any* Steam game — not just pre-seeded ones. Results are created in the DB on click (`src/lib/games.ts`), and the game page enriches metadata + scrapes live prices on first visit, caching offers for 6h (see `ensureGame` / `ensureEnriched` / `ensureFreshOffers`). Prices stream in via React Suspense so the page header renders instantly.
+*   **SEO & SSR:** Game detail pages are Next.js Server Components rendered on the server, so full HTML content is available to search engine bots.
+*   **Scraping Constraints:** All scrapers are plain `fetch` against JSON APIs or embedded page data (no Playwright/proxies), which keeps them light enough to run inside a request. The same anti-bot caveat applies at scale — heavy production use would want caching/proxies.

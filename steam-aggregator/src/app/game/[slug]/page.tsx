@@ -1,24 +1,26 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
-import { getRegion } from "@/lib/region";
+import { getRegion, type Region } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import { getRubRates, formatRegionalPrice, type Rates, type Currency } from "@/lib/currency";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
+import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import Link from "next/link";
 import { Metadata } from "next";
+import type { Game } from "@prisma/client";
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const game = await prisma.game.findUnique({
-    where: { slug: params.slug },
-  });
+  const game = await prisma.game.findUnique({ where: { slug: params.slug } });
   if (!game) return { title: "Game Not Found" };
   return {
-    title: `${game.title} - Best Price RU`,
-    description: `Compare prices for ${game.title} across official Steam and third-party stores.`,
+    title: `${game.title} - Best Price`,
+    description: `Compare prices for ${game.title} across official Steam and third-party resellers.`,
   };
 }
 
@@ -33,8 +35,8 @@ type OfferWithStore = {
 };
 
 const SECTIONS: { type: string; label: string; blurb: string }[] = [
-  { type: "KEY", label: "Steam Keys", blurb: "Activate on your own Steam account." },
-  { type: "GIFT", label: "Steam Gifts", blurb: "Sent as a Steam gift you accept." },
+  { type: "KEY", label: "Steam Keys", blurb: "A key you activate on your own Steam account." },
+  { type: "GIFT", label: "Steam Gifts", blurb: "Sent as a Steam gift that you accept." },
   { type: "ACCOUNT", label: "Accounts & Rentals", blurb: "Play on a shared/rented account — usually cheapest." },
 ];
 
@@ -95,7 +97,7 @@ function OfferSection({
             ) : (
               <TableRow>
                 <TableCell colSpan={5} className="h-16 text-center text-muted-foreground">
-                  No {label.toLowerCase()} found for this game yet.
+                  No {label.toLowerCase()} found for this game in your region.
                 </TableCell>
               </TableRow>
             )}
@@ -106,40 +108,115 @@ function OfferSection({
   );
 }
 
-export default async function GamePage({ params }: { params: { slug: string } }) {
-  const slug = params.slug;
+function OffersSkeleton() {
+  return (
+    <div className="space-y-8">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin" /> Checking live prices across resellers…
+      </div>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="space-y-3">
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-32 w-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
-  const game = await prisma.game.findUnique({
-    where: { slug },
-    include: {
-      offers: {
-        include: { store: true },
-        orderBy: { currentPrice: "asc" },
-      },
-    },
-  });
-
-  if (!game) {
-    notFound();
+/**
+ * Async server component: scrapes live prices on demand (cached), then renders
+ * the comparison. Wrapped in <Suspense> so the page header shows instantly and
+ * prices stream in when ready.
+ */
+async function OffersPanel({ game, region }: { game: Game; region: Region }) {
+  if (region.stores.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
+        No partner resellers are configured for {region.flag} {region.label} yet — only the
+        official Steam price is shown. Switch region in the header to compare reseller prices.
+      </div>
+    );
   }
 
-  const region = getRegion();
-  const [steam, rates] = await Promise.all([
-    fetchSteamRegionalPrice(game.steamAppId, region.steamCc),
+  await ensureFreshOffers(game);
+  const [offers, rates] = await Promise.all([
+    prisma.offer.findMany({
+      where: { gameId: game.id, isAvailable: true, store: { name: { in: region.stores } } },
+      include: { store: true },
+      orderBy: { currentPrice: "asc" },
+    }),
     getRubRates(),
   ]);
 
-  // Only show resellers configured for the visitor's region.
-  const allowedStores = new Set(region.stores);
-  const visibleOffers = game.offers.filter((o) => allowedStores.has(o.store.name)) as OfferWithStore[];
-  const offersByType = (type: string) => visibleOffers.filter((o) => o.type === type);
+  const byType = (type: string) => offers.filter((o) => o.type === type) as OfferWithStore[];
 
-  // Coverage: which of the region's configured stores are live vs pending a scraper.
-  const catalogByName = new Map(getStoreCatalog().map((s) => [s.name, s]));
-  const regionStores = region.stores
-    .filter((name) => catalogByName.has(name))
-    .map((name) => ({ name, live: isStoreLive(name) }));
-  const liveCount = regionStores.filter((s) => s.live).length;
+  return (
+    <div className="space-y-8">
+      {SECTIONS.map((s) => (
+        <OfferSection
+          key={s.type}
+          label={s.label}
+          blurb={s.blurb}
+          offers={byType(s.type)}
+          currency={region.currency}
+          rates={rates}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** "Where to buy" — the local resellers configured for the visitor's region. */
+function ResellerList({ region }: { region: Region }) {
+  const catalog = new Map(getStoreCatalog().map((s) => [s.name, s]));
+  const stores = region.stores
+    .map((name) => catalog.get(name))
+    .filter((s): s is NonNullable<typeof s> => Boolean(s))
+    .map((s) => ({ ...s, live: isStoreLive(s.name) }));
+
+  if (stores.length === 0) return null;
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-xl font-semibold tracking-tight">Local resellers in {region.flag} {region.label}</h3>
+        <p className="text-sm text-muted-foreground">
+          Stores that serve your region — each sells Steam keys, gifts and accounts.
+          Live prices above come from the ones marked “compared”.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {stores.map((s) => (
+          <a
+            key={s.name}
+            href={s.url}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between rounded-md border p-3 hover:border-primary/50 transition-colors"
+          >
+            <span className="font-medium">{s.name}</span>
+            <span className="flex items-center gap-2">
+              <Badge variant={s.live ? "default" : "outline"} className={s.live ? "bg-green-600 hover:bg-green-600" : "text-muted-foreground"}>
+                {s.live ? "compared" : "browse"}
+              </Badge>
+              <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
+            </span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default async function GamePage({ params }: { params: { slug: string } }) {
+  let game = await prisma.game.findUnique({ where: { slug: params.slug } });
+  if (!game) notFound();
+
+  game = await ensureEnriched(game);
+
+  const region = getRegion();
+  const steam = await fetchSteamRegionalPrice(game.steamAppId, region.steamCc);
 
   return (
     <div className="space-y-8">
@@ -163,9 +240,9 @@ export default async function GamePage({ params }: { params: { slug: string } })
           <h1 className="text-4xl font-extrabold tracking-tight">{game.title}</h1>
           <div className="flex gap-2 flex-wrap">
             {steam.available ? (
-              <Badge variant="default" className="bg-green-600">Available on Steam {region.code}</Badge>
+              <Badge variant="default" className="bg-green-600">Available on Steam {region.flag} {region.code}</Badge>
             ) : (
-              <Badge variant="destructive">Not sold on Steam {region.code}</Badge>
+              <Badge variant="destructive">Not sold on Steam {region.flag} {region.code}</Badge>
             )}
             <Badge variant="outline">App ID: {game.steamAppId}</Badge>
           </div>
@@ -195,50 +272,15 @@ export default async function GamePage({ params }: { params: { slug: string } })
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-2xl font-semibold tracking-tight">Best Deals & Price Comparison</h2>
           <span className="text-sm text-muted-foreground">
-            Showing stores for {region.flag} {region.label}
+            Showing resellers for {region.flag} {region.label}
           </span>
         </div>
-        {region.stores.length === 0 ? (
-          <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
-            No partner stores are configured for {region.flag} {region.label} yet.
-            {" "}Switch region in the header to compare reseller prices.
-          </div>
-        ) : (
-          SECTIONS.map((s) => (
-            <OfferSection
-              key={s.type}
-              label={s.label}
-              blurb={s.blurb}
-              offers={offersByType(s.type)}
-              currency={region.currency}
-              rates={rates}
-            />
-          ))
-        )}
 
-        {regionStores.length > 0 && (
-          <div className="rounded-md border bg-muted/20 p-4 space-y-2">
-            <div className="text-sm font-medium">
-              Price sources for {region.flag} {region.label}{" "}
-              <span className="text-muted-foreground font-normal">
-                — {liveCount} of {regionStores.length} live
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {regionStores.map((s) => (
-                <Badge key={s.name} variant={s.live ? "default" : "outline"} className={s.live ? "bg-green-600 hover:bg-green-600" : "text-muted-foreground"}>
-                  {s.name}
-                  {!s.live && <span className="ml-1 opacity-70">· soon</span>}
-                </Badge>
-              ))}
-            </div>
-            {region.currency.code !== "RUB" && (
-              <p className="text-xs text-muted-foreground">
-                Reseller prices are converted from RUB to {region.currency.code} at current rates (≈ indicates an estimate).
-              </p>
-            )}
-          </div>
-        )}
+        <Suspense fallback={<OffersSkeleton />}>
+          <OffersPanel game={game} region={region} />
+        </Suspense>
+
+        <ResellerList region={region} />
       </div>
     </div>
   );

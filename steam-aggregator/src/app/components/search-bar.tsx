@@ -4,15 +4,14 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
 
 interface GameResult {
   id: string;
   slug: string;
   title: string;
-  isAvailableInRu: boolean;
+  steamAppId: number;
   headerImage: string | null;
 }
 
@@ -47,7 +46,7 @@ export function SearchBar() {
         <form onSubmit={handleSearch} className="flex gap-2">
           <Input
             type="text"
-            placeholder="Search for a game (e.g. Helldivers 2)..."
+            placeholder="Search any Steam game (e.g. Portal 2, Elden Ring)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1"
@@ -74,16 +73,9 @@ export function SearchBar() {
                     />
                   </div>
                 )}
-                <CardHeader className="pb-2">
+                <CardHeader className="pb-4">
                   <CardTitle className="text-lg line-clamp-1">{game.title}</CardTitle>
                 </CardHeader>
-                <CardContent>
-                  {game.isAvailableInRu ? (
-                    <Badge variant="default" className="bg-green-600 hover:bg-green-700">Available in RU</Badge>
-                  ) : (
-                    <Badge variant="destructive">Region Locked</Badge>
-                  )}
-                </CardContent>
               </Card>
             </Link>
           ))}
@@ -92,7 +84,7 @@ export function SearchBar() {
 
       {results.length === 0 && !isLoading && hasSearched && query && (
         <div className="text-center text-muted-foreground mt-10">
-          No games found. Try searching for &quot;Helldivers 2&quot; or &quot;Cyberpunk 2077&quot;
+          No games found on Steam for &quot;{query}&quot;. Try a different title.
         </div>
       )}
     </div>
