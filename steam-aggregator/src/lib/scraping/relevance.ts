@@ -379,9 +379,23 @@ export function classifyType(title: string): string {
  * renting for a number of days. Deliberately narrow — a bare "аккаунт Steam"
  * does NOT qualify, because key listings say it too in their activation steps
  * ("Зарегистрировать аккаунт Steam"), which would flip every key to ACCOUNT.
+ *
+ * "аккаунт … общий" carries the word order both ways round. Russian lets the
+ * adjective follow the noun, and a seller who writes "Аккаунт общий" one line
+ * after "получаете аккаунт с игрой" is describing the same shared account as
+ * one who writes "получаете общий аккаунт" — the reversed form used to slip
+ * through and be sold as a key. The bounded gap covers the copula and the like
+ * ("аккаунт является общим") without reaching across a sentence.
+ *
+ * Credential handover is matched on the separator rather than a fixed phrase:
+ * sellers write "логин и пароль", "логин/пароль" and "Login:Password" for the
+ * same handover.
+ *
+ * Russian endings are spelled [а-яё], never \w: JavaScript's \w is ASCII-only,
+ * so "общ\w+" matches nothing in "общим".
  */
 const ACCOUNT_DESCRIPTION_RE =
-  /(логин и пароль|логин\/пароль|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт\w*\s+явля\w+\s+общим|данные\s+от\s+аккаунт|аренда\s+аккаунт|login and password|shared account|rent(al)? account|account rental)/;
+  /((логин|login)\s*(и|and|[:/])\s*(пароль|password)|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт[а-яё]*\s+(\S+\s+){0,2}общ[а-яё]+|данные\s+от\s+аккаунт|аренда\s+аккаунт|shared account|rent(al)? account|account rental)/;
 
 /**
  * Sold on another platform even though the title never says so. "FORZA HORIZON 5
