@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json",
     "seed": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/seed.ts",
     "discover": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/discover-games.ts",
     "enrich": "ts-node --compilerOptions '{\"module\":\"CommonJS\"}' src/scripts/enrich-games.ts",

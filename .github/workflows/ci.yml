@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: steam-aggregator
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: steam-aggregator/package-lock.json
+
+      - run: npm ci
+
+      # The Prisma client is generated, not committed, so everything below needs
+      # this first. DATABASE_URL comes from the committed .env (a local file
+      # path, not a secret).
+      - run: npx prisma generate
+
+      - name: Typecheck (app)
+        run: npm run typecheck
+
+      # Not redundant with the above. The root tsconfig loads next-env.d.ts,
+      # which augments RequestInit with Next's `next: { revalidate }` option.
+      # ts-node doesn't load it, so a Next-only fetch option in shared lib code
+      # passes the app typecheck and breaks `npm run sync` at runtime — which is
+      # how sync shipped broken once. This checks the scripts as ts-node sees them.
+      - name: Typecheck (data scripts, as ts-node sees them)
+        run: npm run typecheck:scripts
+
+      - run: npm run lint
+
+      # Pure functions over hardcoded strings — no network, no database.
+      - name: Relevance rules
+        run: npm run test:relevance
+
+      - run: npm run build
