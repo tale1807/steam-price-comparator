@@ -3,7 +3,7 @@ import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
 import { parseDlcNames } from './dlc-names';
 import { getRubRates } from './currency';
-import { offerPriceFields } from './offers';
+import { offerPriceFields, recordPriceHistory } from './offers';
 
 const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
 const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
@@ -116,4 +116,6 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
       });
     }
   }
+
+  await recordPriceHistory(game.id);
 }

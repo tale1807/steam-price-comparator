@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRegion, type Region } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import { getRubRates, formatPrice, type Rates, type Currency } from "@/lib/currency";
+import { getPriceStats, type PriceStats } from "@/lib/price-history";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import Link from "next/link";
@@ -30,6 +31,7 @@ type OfferWithStore = {
   url: string;
   currentPrice: number;
   currency: string;
+  priceRub: number;
   region: string;
   type: string;
   store: { name: string };
@@ -56,24 +58,65 @@ const SECTIONS: { type: string; label: string; blurb: string }[] = [
   },
 ];
 
+/**
+ * Turns the current price into something a visitor can judge. "400 ₽" means
+ * nothing on its own; "400 ₽, normally 480 ₽, lowest seen 350 ₽" does.
+ *
+ * Needs at least a few snapshots before it says anything — a "lowest ever" drawn
+ * from one reading is just the current price wearing a hat.
+ */
+function PriceContext({
+  stats,
+  cheapest,
+  currency,
+  rates,
+}: {
+  stats?: PriceStats;
+  cheapest?: OfferWithStore;
+  currency: Currency;
+  rates: Rates;
+}) {
+  if (!stats || !cheapest || stats.samples < 3) return null;
+
+  const nowRub = cheapest.priceRub;
+  const price = (rub: number) => formatPrice(rub, "RUB", currency, rates);
+  const cheaperThanUsual = Math.round((1 - nowRub / stats.typicalRub) * 100);
+
+  return (
+    <p className="text-sm text-muted-foreground mt-1">
+      {cheaperThanUsual >= 10 && (
+        <span className="text-green-500 font-medium">
+          {cheaperThanUsual}% below its usual price.{" "}
+        </span>
+      )}
+      Typically {price(stats.typicalRub)}, lowest seen {price(stats.lowestRub)}
+      <span className="text-xs"> (from {stats.samples} checks)</span>
+    </p>
+  );
+}
+
 function OfferSection({
   label,
   blurb,
   offers,
   currency,
   rates,
+  stats,
 }: {
   label: string;
   blurb: string;
   offers: OfferWithStore[];
   currency: Currency;
   rates: Rates;
+  stats?: PriceStats;
 }) {
+  const cheapest = offers[0];
   return (
     <div className="space-y-3">
       <div>
         <h3 className="text-xl font-semibold tracking-tight">{label}</h3>
         <p className="text-sm text-muted-foreground">{blurb}</p>
+        <PriceContext stats={stats} cheapest={cheapest} currency={currency} rates={rates} />
       </div>
       <div className="border rounded-md">
         <Table>
@@ -156,7 +199,7 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
   }
 
   await ensureFreshOffers(game);
-  const [offers, rates] = await Promise.all([
+  const [offers, rates, stats] = await Promise.all([
     prisma.offer.findMany({
       where: { gameId: game.id, isAvailable: true, store: { name: { in: region.stores } } },
       include: { store: true },
@@ -164,6 +207,7 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
       orderBy: { priceRub: "asc" },
     }),
     getRubRates(),
+    getPriceStats(game.id),
   ]);
 
   const byType = (type: string) => offers.filter((o) => o.type === type) as OfferWithStore[];
@@ -178,6 +222,7 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
           offers={byType(s.type)}
           currency={region.currency}
           rates={rates}
+          stats={stats.get(s.type)}
         />
       ))}
     </div>

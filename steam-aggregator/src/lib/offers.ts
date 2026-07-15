@@ -1,3 +1,4 @@
+import { prisma } from './db/prisma';
 import { toRub, type Rates } from './currency';
 import type { ScrapedOffer } from './scraping/registry';
 
@@ -22,4 +23,46 @@ export function offerPriceFields(offer: ScrapedOffer, rates: Rates) {
     discountPercent: offer.discountPercent,
     priceRub,
   };
+}
+
+/** Don't record a second snapshot if one is already this recent. */
+const SNAPSHOT_MIN_GAP_MS = 60 * 60 * 1000;
+
+/**
+ * Snapshot the cheapest current offer per type for a game.
+ *
+ * Called after a refresh from both paths (`sync-prices` and `ensureFreshOffers`),
+ * which can run minutes apart on the same game, so a snapshot is skipped if a
+ * recent one exists — the series should track price moves, not page views.
+ */
+export async function recordPriceHistory(gameId: string): Promise<void> {
+  const cheapest = await prisma.offer.groupBy({
+    by: ['type'],
+    where: { gameId, isAvailable: true },
+    _min: { priceRub: true },
+  });
+  if (cheapest.length === 0) return;
+
+  const since = new Date(Date.now() - SNAPSHOT_MIN_GAP_MS);
+  const recent = await prisma.priceHistory.findMany({
+    where: { gameId, recordedAt: { gte: since } },
+    select: { type: true },
+  });
+  const alreadyLogged = new Set(recent.map((r) => r.type));
+
+  for (const row of cheapest) {
+    const priceRub = row._min.priceRub;
+    if (priceRub == null || alreadyLogged.has(row.type)) continue;
+
+    // Which store held that price — resolved separately because groupBy can't
+    // return the row that produced the minimum.
+    const winner = await prisma.offer.findFirst({
+      where: { gameId, type: row.type, isAvailable: true, priceRub },
+      select: { storeId: true },
+    });
+
+    await prisma.priceHistory.create({
+      data: { gameId, type: row.type, priceRub, storeId: winner?.storeId ?? null },
+    });
+  }
 }
