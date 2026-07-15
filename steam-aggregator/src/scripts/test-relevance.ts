@@ -139,6 +139,21 @@ const descriptions: [string, string, string][] = [
    'Установить Steam - Зарегистрировать аккаунт Steam - Активировать через Steam - Вводим ключ', 'KEY'],
   ["No Man's Sky  / STEAM KEY / RU",
    'Для активации нужно зарегистрировать аккаунт Steam и ввести ключ активации.', 'KEY'],
+  // Shared account whose title says only "ULTIMATE EDITION | ALL DLC | STEAM" —
+  // no account marker at all, and "ALL DLC" keeps it past the DLC rule. Priced
+  // at 100 RUB against 2406 for a real key, it took the game page's "Best"
+  // badge. The description names it outright, with the adjective *after* the
+  // noun ("Аккаунт общий") and credentials as "Login:Password".
+  ['CYBERPUNK 2077 DLC: PHANTOM LIBERTY | ULTIMATE EDITION | ALL DLC | STEAM',
+   'Покупая данный товар вы получаете аккаунт с игрой Cyberpunk 2077 для игры в оффлайн режиме. ' +
+     'Аккаунт общий, в игре будет только ваш прогресс. После покупки вы сразу получите: ' +
+     'Login:Password от аккаунта steam с игрой Cyberpunk 2077. ' +
+     'Инструкция по активации игры: 1. Войти в аккаунт Steam под полученными данными;', 'ACCOUNT'],
+  // Same seller template on another game — it is a template, not a one-off.
+  ['🟢Cities Skylines 2 Ultimate Edition❤️STEAM❤️✅WARRANTY',
+   '⭐️ Покупая данный товар вы получаете аккаунт Steam с игрой Cities Skyline II Ultimate Edition ' +
+     'для игры в оффлайн режиме\r\nАккаунт общий, в игре будет только ваш прогресс, ' +
+     'вам никто не помешает пройти игру', 'ACCOUNT'],
 ];
 
 // ── Non-Steam platform revealed only by the description ─────────────────────
