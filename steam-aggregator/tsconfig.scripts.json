@@ -1,0 +1,26 @@
+{
+  // Type-checks the ts-node data scripts (src/scripts) the way ts-node actually
+  // sees them, which is NOT how `tsc --noEmit` sees them.
+  //
+  // The root tsconfig includes next-env.d.ts, and that pulls in Next's global
+  // augmentation of RequestInit (adding `next: { revalidate }`). ts-node runs
+  // with files:false, so it never loads next-env.d.ts and never gets that
+  // augmentation. A Next-only fetch option in shared lib code therefore passes
+  // `tsc --noEmit` and breaks `npm run sync` at runtime — which is exactly how
+  // sync shipped broken once already.
+  //
+  // Omitting next-env.d.ts from `include` below is the whole point: it makes
+  // the check fail on the same thing ts-node fails on.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "noEmit": true,
+    "incremental": false
+  },
+  // Only the scripts themselves — tsc follows their imports, so this checks
+  // exactly the code the scripts pull in and nothing more. Listing src/lib
+  // wholesale would flag app-only modules (games.ts) where a Next fetch option
+  // is perfectly valid, because the app build does load the augmentation.
+  "include": ["src/scripts/**/*.ts"]
+}
