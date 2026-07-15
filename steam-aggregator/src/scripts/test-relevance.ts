@@ -154,6 +154,25 @@ const descriptions: [string, string, string][] = [
    '⭐️ Покупая данный товар вы получаете аккаунт Steam с игрой Cities Skyline II Ultimate Edition ' +
      'для игры в оффлайн режиме\r\nАккаунт общий, в игре будет только ваш прогресс, ' +
      'вам никто не помешает пройти игру', 'ACCOUNT'],
+  // A shared account that never spells out the handover: no credentials, no
+  // "общий" — the product is simply an offline account. It led Black Myth:
+  // Wukong's Steam Keys at 100 RUB against real keys at 3093.
+  ['Black Myth: Wukong Deluxe Edition / Auto Steam Guard',
+   '✅ Мгновенная выдача товара сразу после покупки! ✅ Вы самостоятельно активируете оффлайн ' +
+     'аккаунт на своем ПК в любое время дня и ночи без нашего участия. ✅ Возможность скачать ' +
+     'игру с нашего аккаунта Steam напрямую. ✅ Наш аккаунт с игрой не имеет региональных ' +
+     'ограничений.', 'ACCOUNT'],
+  // Real listing, and the reason the pattern allows one or two "ф" and a
+  // hyphen: sellers write оффлайн/офлайн and "офлайн-аккаунту" alike. Nothing
+  // in this title hints at an account.
+  ['God of WAR ❤️550 Games⭐Steam Deck',
+   'Внимание! Вы приобретаете постоянный доступ к офлайн-аккаунту Steam. Аккаунт выдается ' +
+     'в пользование сроком выбранным при оплате.', 'ACCOUNT'],
+  // A key whose description mentions Steam Guard and accounts in passing must
+  // not be dragged in by the offline-account rule.
+  ['DEVIL MAY CRY 5 / STEAM KEY / RU+CIS',
+   'Установить Steam - Зарегистрировать аккаунт Steam - Активировать через Steam - Вводим ключ. ' +
+     'Отключите Steam Guard перед активацией.', 'KEY'],
 ];
 
 // ── Non-Steam platform revealed only by the description ─────────────────────

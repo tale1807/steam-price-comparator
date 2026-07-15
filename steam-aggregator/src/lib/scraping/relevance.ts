@@ -391,11 +391,23 @@ export function classifyType(title: string): string {
  * sellers write "логин и пароль", "логин/пароль" and "Login:Password" for the
  * same handover.
  *
+ * "оффлайн аккаунт" is the whole product for a class of sellers who never spell
+ * out the handover at all: "вы самостоятельно активируете оффлайн аккаунт на
+ * своем ПК". Nothing about a key or a gift is an offline account, so the phrase
+ * is safe on its own — and without it, Black Myth: Wukong's Steam Keys section
+ * led with a 100 ₽ shared account against real keys at 3093 ₽.
+ *
+ * What is deliberately NOT here: "наш аккаунт". Measured over 2874 real Plati
+ * listings it would move three, all of them non-Steam products that should be
+ * rejected outright rather than re-typed — an Epic account sold under Hogwarts
+ * Legacy, and Forza/Game Pass. Typing them ACCOUNT would only move them to a
+ * different section of a page they don't belong on at all.
+ *
  * Russian endings are spelled [а-яё], never \w: JavaScript's \w is ASCII-only,
  * so "общ\w+" matches nothing in "общим".
  */
 const ACCOUNT_DESCRIPTION_RE =
-  /((логин|login)\s*(и|and|[:/])\s*(пароль|password)|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт[а-яё]*\s+(\S+\s+){0,2}общ[а-яё]+|данные\s+от\s+аккаунт|аренда\s+аккаунт|shared account|rent(al)? account|account rental)/;
+  /((логин|login)\s*(и|and|[:/])\s*(пароль|password)|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт[а-яё]*\s+(\S+\s+){0,2}общ[а-яё]+|данные\s+от\s+аккаунт|аренда\s+аккаунт|оф+лайн[\s-]*аккаунт|shared account|rent(al)? account|account rental|offline account)/;
 
 /**
  * Sold on another platform even though the title never says so. "FORZA HORIZON 5
