@@ -14,6 +14,7 @@ import {
   classifyTypeWithDescription,
   isSteamListingWithDescription,
 } from '../lib/scraping/relevance';
+import { readCategory } from '../lib/scraping/ggsel';
 
 let failures = 0;
 function check(label: string, got: unknown, want: unknown, detail: string) {
@@ -182,6 +183,30 @@ const namedDlc: [string, string, string[], boolean][] = [
   ['✅ARMA 3 | Ultimate Edition (+11 DLC) | ALL DLC (Steam Key)', 'Arma 3', armaDlc, true],
 ];
 
+// ── GGSel's own category (its `search_title`) ───────────────────────────────
+// Real values from the API. The category and the listing title disagree, and
+// the category is right: GGSel files "Left 4 Dead 2 | Steam | Global" — a title
+// with no hint of an account — under "оффлайн аккаунты Steam".
+const ggselCategories: [string, string][] = [
+  ['Left 4 Dead 2 ключи Steam', 'KEY_OR_GIFT'],
+  ['Cyberpunk 2077 ключи и гифты Steam', 'KEY_OR_GIFT'],
+  ['Left 4 Dead 2 оффлайн аккаунты Steam', 'ACCOUNT'],
+  ['Portal 2 аккаунты Steam', 'ACCOUNT'],
+  ['Hades аренда аккаунтов Steam', 'ACCOUNT'],
+  // Not the game, or not Steam.
+  ['ELDEN RING DLC Steam', 'REJECT'],
+  ['Rust Валюта', 'REJECT'],
+  ['Cyberpunk 2077 ключи GOG Ultimate Edition', 'REJECT'],
+  ['Cyberpunk 2077 ключи Xbox', 'REJECT'],
+  ['Among Us аккаунты iOS и Android', 'REJECT'],
+  ['Elden Ring аккаунты PlayStation', 'REJECT'],
+];
+
+console.log('ggsel category…');
+for (const [searchTitle, want] of ggselCategories) {
+  check('readCategory', readCategory(searchTitle)?.type ?? 'null', want, searchTitle);
+}
+
 console.log('relevance…');
 for (const [listing, game, want] of relevance) {
   check('isRelevant', isRelevant(listing, game), want, `[${game}] ${listing}`);
@@ -204,7 +229,12 @@ for (const [title, desc, want] of platforms) {
 }
 
 const total =
-  relevance.length + namedDlc.length + types.length + descriptions.length + platforms.length;
+  relevance.length +
+  namedDlc.length +
+  types.length +
+  descriptions.length +
+  platforms.length +
+  ggselCategories.length;
 if (failures) {
   console.log(`\n${failures}/${total} FAILED`);
   process.exit(1);
