@@ -111,6 +111,30 @@ const relevance: [string, string, boolean][] = [
   ['Path of Exile 2 | Steam | Global', 'Path of Exile 2', true],
   ['Last Epoch Steam Key RU', 'Last Epoch', true],
   ['Hogwarts Legacy (Steam Gift RU)', 'Hogwarts Legacy', true],
+
+  // Twitch drop bundles: cosmetics earned by watching streams, resold as codes.
+  // Nothing in the title says they aren't the game, and at 100 ₽ against 5002
+  // for New World they head the ranking.
+  ['New World: Aeternum ⚔️【TWITCH DROPS】🏺680+ REWARDS • SKINS • ITEMS', 'New World: Aeternum', false],
+  ['HUNT: SHOWDOWN 1896 🔦【TWITCH DROPS】🎯30468+ REWARDS•SKINS•ITEMS', 'Hunt: Showdown 1896', false],
+  ['🔥Rocket League🎖️Twitch Drops⭐133 items + 🎁', 'Rocket League®', false],
+
+  // Add-ons Steam's own DLC list can't help with, so the word has to.
+  // A chapter whose licence lapsed is delisted, so it is absent from Steam's
+  // 38 DLC for Dead by Daylight — while resellers still sell the key.
+  ['Dead by Daylight - Hellraiser Chapter', 'Dead by Daylight', false],
+  // An upgrade is sold to someone who already owns the game. This one belongs
+  // to the original game's app, not the Director's Cut, so no DLC list has it.
+  ["DEATH STRANDING DIRECTOR'S CUT UPGRADE", "DEATH STRANDING DIRECTOR'S CUT", false],
+  ['DEATH STRANDING DIRECTOR´S CUT UPGRADE STEAM KEY RU+CIS', "DEATH STRANDING DIRECTOR'S CUT", false],
+  ['Fallout 4: Anniversary Upgrade', 'Fallout 4', false],
+  // Steam calls it "Vault Hunter Upgrade Pack 2"; the seller writes "Hunters".
+  // The list had it and the matcher missed by one letter — the word catches it.
+  ['Borderlands 2: Ultimate Vault Hunters Upgrade Pack 2', 'Borderlands 2', false],
+
+  // …and the full editions those words must not eat.
+  ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', true],
+  ['DayZ Deluxe Edition', 'DayZ', true],
 ];
 
 // ── KEY / GIFT / ACCOUNT from the title ─────────────────────────────────────
@@ -171,6 +195,32 @@ const descriptions: [string, string, string][] = [
   ['God of WAR ❤️550 Games⭐Steam Deck',
    'Внимание! Вы приобретаете постоянный доступ к офлайн-аккаунту Steam. Аккаунт выдается ' +
      'в пользование сроком выбранным при оплате.', 'ACCOUNT'],
+  // Russian declines "общий". This one says ОБЩЕМУ (dative) and nothing else —
+  // 189 ₽ at the top of Detroit: Become Human's Steam Keys.
+  ['Detroit: Become Human+Beyond: Two Souls+Heavy Rain🌐',
+   '💠Сразу после оплаты вы получаете доступ к общему АККАУНТУ Detroit: Become Human+' +
+     'Beyond: Two Souls+Heavy Rain🌐 🔥На игру будут выходить ПАТЧИ регулярно.', 'ACCOUNT'],
+  // "Учётная запись" is just another word for account, and this seller uses no
+  // other. The English line has a word inside "shared … account" too. 113 ₽ at
+  // the top of Horizon Zero Dawn's Steam Keys.
+  ['⭐️ Horizon Zero Dawn Complete Edition [Steam/Global]',
+   '✅It is a SHARED STEAM account only used in offline mode! ✅Это ОБЩАЯ учетная запись ' +
+     'STEAM, используемая только в автономном режиме! ✅МГНОВЕННАЯ ДОСТАВКА сразу после покупки!',
+   'ACCOUNT'],
+  // Never says "shared" or hands over credentials: the tell is that the
+  // account's own mailbox ships with it. 4990 ₽, and still an account.
+  ['EA SPORTS FIFA 23 STEAM',
+   '🌀НАЗВАНИЕ: EA SPORTS FIFA 23 ⚡️ Готовый аккаунт Steam с игрой EA SPORTS FIFA 23 ' +
+     '✅ На аккаунте уже приобретена FIFA 23. ✅ В комплекте идет почта от аккаунта. ' +
+     '✅ Полная смена данных после покупки: • смена пароля', 'ACCOUNT'],
+  // The trap these markers must not fall into: keys tell you to activate the
+  // code on an account that already has the game. Real listings, both keys.
+  ['🎮 Forza Horizon 5 🔑 OREO Pagani Zonda (STEAM DLC/KEY)',
+   'https://store.steampowered.com/account/registerkey ключ активируется на аккаунтах ' +
+     'с игрой, без игры будет ошибка!', 'KEY'],
+  ['Helldivers 2 🔥【STEAM | REGION FREE】⚔️TR-117 Alpha Commander',
+   '☝ активируйте полученный код на своём steam-аккаунте с игрой helldivers 2 сразу ' +
+     'после покупки.', 'KEY'],
   // A key whose description mentions Steam Guard and accounts in passing must
   // not be dragged in by the offline-account rule.
   ['DEVIL MAY CRY 5 / STEAM KEY / RU+CIS',

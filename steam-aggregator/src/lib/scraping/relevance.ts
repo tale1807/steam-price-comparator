@@ -31,12 +31,29 @@ const NON_GAME_MARKERS = [
   'final hours', 'soundtrack', 'саундтрек', 'artbook', 'artbук', 'ost ',
   // Cheat software sold alongside the game ("Left 4 Dead 2 helper by BauntiCheats")
   'cheat', 'чит', 'helper', 'aimbot', 'wallhack',
+  // Twitch drop bundles: cosmetics earned by watching streams, resold as codes.
+  // Nothing in the title says they aren't the game, and at 100 ₽ against 5002
+  // for New World they head the ranking — "New World: Aeternum ⚔️【TWITCH
+  // DROPS】🏺680+ REWARDS • SKINS • ITEMS".
+  'twitch',
 ];
 
 // Add-on / expansion indicators…
 const DLC_MARKERS = [
   'dlc', 'дополнение', 'expansion', 'add-on', 'addon', 'аддон',
   'season pass', 'сезонный пропуск', 'season-pass',
+  // Add-ons Steam's own DLC list can't tell us about, so the word has to.
+  //
+  // "chapter" — Dead by Daylight sells its add-ons as chapters, and Steam lists
+  // 38 DLC for it without "Hellraiser Chapter" among them: a chapter whose
+  // licence lapsed is delisted, but resellers still sell the key. It led the
+  // Steam Keys section at 369 ₽.
+  //
+  // "upgrade" — an upgrade is by definition sold to someone who already owns
+  // the game. "DEATH STRANDING DIRECTOR'S CUT UPGRADE" belongs to the original
+  // game's app, not the Director's Cut we track, so no DLC list can catch it;
+  // it led at 139 ₽ against ~2500 for the game.
+  'chapter', 'глава', 'upgrade', 'апгрейд',
 ];
 // …unless one of these shows the base game is included. Bare 'ultimate' is
 // deliberately absent: it shows up inside game names ("Fall Guys: Ultimate
@@ -429,8 +446,33 @@ export function classifyType(title: string): string {
  * Russian endings are spelled [а-яё], never \w: JavaScript's \w is ASCII-only,
  * so "общ\w+" matches nothing in "общим".
  */
-const ACCOUNT_DESCRIPTION_RE =
-  /((логин|login)\s*(и|and|[:/])\s*(пароль|password)|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт[а-яё]*\s+(\S+\s+){0,2}общ[а-яё]+|данные\s+от\s+аккаунт|аренда\s+аккаунт|оф+лайн[\s-]*аккаунт|shared account|rent(al)? account|account rental|offline account)/;
+const ACCOUNT_DESCRIPTION_RE = new RegExp(
+  [
+    // Credentials handed over.
+    '(логин|login)\\s*(и|and|[:/])\\s*(пароль|password)',
+    'данные\\s+от\\s+аккаунт',
+    // "почта от аккаунта" — the account's own mailbox comes with it, which is
+    // only true when the account itself is the product. A key never ships one.
+    'почт[а-яё]*\\s+от\\s+аккаунт',
+    // Shared, in any case Russian declines it into: общий / общим / общему /
+    // общая. The old rule spelled out "общий" and "общим" and so missed
+    // "доступ к ОБЩЕМУ аккаунту" — Detroit: Become Human, 189 ₽, in Steam Keys.
+    'общ[а-яё]+\\s+(\\S+\\s+)?аккаунт',
+    'аккаунт[а-яё]*\\s+(\\S+\\s+){0,2}общ[а-яё]+',
+    // "учётная запись" is simply another word for "account", and sellers who
+    // use it never use the other one: "это ОБЩАЯ УЧЕТНАЯ ЗАПИСЬ steam" —
+    // Horizon Zero Dawn, 113 ₽, in Steam Keys.
+    'общ[а-яё]+\\s+учетн[а-яё]+\\s+запис',
+    'аренда\\s+аккаунт',
+    'оф+лайн[\\s-]*аккаунт',
+    // English. One word may sit between: sellers write "shared STEAM account".
+    'shared\\s+(\\S+\\s+)?account',
+    'rent(al)? account',
+    'account rental',
+    'offline account',
+  ].join('|'),
+  'i'
+);
 
 /**
  * Sold on another platform even though the title never says so. "FORZA HORIZON 5
