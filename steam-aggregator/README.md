@@ -8,8 +8,9 @@ SteamPricesRU is a price-comparison aggregator specifically tailored for the Rus
 *   **Language:** TypeScript
 *   **Styling:** Tailwind CSS + shadcn/ui
 *   **Database ORM:** Prisma (v5)
-*   **Database Engine:** SQLite (for local MVP development)
+*   **Database Engine:** PostgreSQL 16
 *   **Scraping Strategy:** Lightweight `fetch`-based scrapers (JSON APIs / embedded data), run on demand at request time and cached
+*   **Deployment:** Docker Compose on a Russian VPS — see [DEPLOY.md](./DEPLOY.md)
 
 ---
 
@@ -19,7 +20,13 @@ Follow these instructions to get the project up and running on your local machin
 
 ### 1. Prerequisites
 
-Make sure you have Node.js (v18+ recommended) and npm installed on your machine.
+Node.js (v18+ recommended), npm, and a local **PostgreSQL 16**. The project used
+SQLite until it needed to deploy; production runs Postgres, and a dialect you
+don't run locally is a dialect you find out about in production.
+
+```bash
+brew install postgresql@16 && brew services start postgresql@16   # macOS
+```
 
 ### 2. Installation
 
@@ -32,14 +39,24 @@ npm install
 
 ### 3. Database Setup
 
-This MVP uses a local SQLite database file named `dev.db`. It is **not** in git —
-it's a cache that the pipeline below rebuilds, so each checkout starts empty.
-
-To create it and apply the schema, run the Prisma migration:
+Create the role and database, then point `.env` at them. `.env` is **not** in
+git (see `.env.example`) — these credentials are throwaway and only ever listen
+on localhost:
 
 ```bash
-npx prisma migrate dev
+psql -d postgres -c "CREATE ROLE steamprices WITH LOGIN PASSWORD 'steamprices' CREATEDB;"
+psql -d postgres -c "CREATE DATABASE steamprices OWNER steamprices;"
+cp .env.example .env    # the default DATABASE_URL already matches the above
 ```
+
+Apply the schema:
+
+```bash
+npx prisma migrate deploy
+```
+
+The database starts empty and the pipeline below rebuilds it, so each checkout
+starts from nothing. Nothing in it is precious except price history.
 
 ### 4. Seeding & Populating Data
 
@@ -143,9 +160,12 @@ npm run cron
 PRICE_CRON="0 */4 * * *" CATALOG_CRON="30 2 * * *" CRON_RUN_ON_START=true npm run cron
 ```
 
-Run it on a machine that stays up (a small VPS/worker). Alternatives: a system
-crontab line calling `npm run sync`, or — for a serverless deploy — protected API
-routes triggered by a platform cron.
+In production this runs as the `worker` container (see [DEPLOY.md](./DEPLOY.md)),
+on a box that stays up. That is a deliberate reason the deploy target isn't
+serverless: a full sync takes ~15 minutes and Vercel's Hobby tier kills a
+function at 300s, so the same scheduler would have needed rewriting into batched,
+platform-cron-triggered API routes. The on-demand refresh in `ensureFreshOffers`
+(6h TTL, on page view) is the backstop and works with or without cron.
 
 ### 7. Running the Application
 
@@ -168,8 +188,11 @@ Detection order (`src/lib/region.ts`):
 
 1. A manual override cookie set by the **region switcher** in the header.
 2. The hosting/CDN geo header — `x-vercel-ip-country` or `cf-ipcountry` —
-   populated automatically in production behind Vercel or Cloudflare. There is
-   no such header locally, so use the switcher to test.
+   populated behind Vercel or Cloudflare. **Neither exists locally nor on our
+   own deployment**, which is a plain VPS behind nginx, so in practice step 2
+   never fires today and every visitor falls through to the default until they
+   use the switcher. Wiring it up for real means a GeoIP lookup in nginx — see
+   "Region detection" in [DEPLOY.md](./DEPLOY.md).
 3. The configured default (`RU`).
 
 Regions are configured in **`src/config/regions.json`** — a plain data file. Each
@@ -190,9 +213,10 @@ The stores referenced by regions live in **`src/config/stores.json`** — the
 master catalog (name, URL, and which scraper backs each). A store's `scraper`
 field is either an id implemented in **`src/lib/scraping/registry.ts`** or
 `null` ("pending" — catalogued and shown in the game page's *Price sources*
-coverage, but with no live offers until a scraper is added). Today `Plati.market`,
-`Steambuy`, `Steampay`, and `GGSel` are live; the rest are pending (grey-market
-sites like G2A / Kinguin / Eneba are bot-protected and need dedicated integrations).
+coverage, but with no live offers until a scraper is added). Seven are live —
+`Plati.market`, `Steambuy`, `Steampay`, `GGSel`, `Kupikod`, `igm.gg` and
+`Zaka-Zaka` (see the table above); the rest are pending (grey-market sites like
+G2A / Kinguin / Eneba are bot-protected and need dedicated integrations).
 
 To add a store: add it to `stores.json`, reference it from the relevant regions,
 and — for live prices — implement its scraper and register it in `registry.ts`.

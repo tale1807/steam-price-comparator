@@ -24,8 +24,11 @@ jobs:
       - run: npm ci
 
       # The Prisma client is generated, not committed, so everything below needs
-      # this first. DATABASE_URL comes from the committed .env (a local file
-      # path, not a secret).
+      # this first. No DATABASE_URL and no Postgres service here: `.env` is no
+      # longer committed, and neither `generate` nor `build` needs a database —
+      # every route is server-rendered on demand, so nothing connects at build
+      # time. If a page ever becomes statically prerendered, this job starts
+      # failing and will need a postgres service container.
       - run: npx prisma generate
 
       - name: Typecheck (app)
