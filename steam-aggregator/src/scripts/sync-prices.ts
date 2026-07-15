@@ -2,7 +2,7 @@ import { prisma } from '../lib/db/prisma';
 import { getStoreCatalog, getScraperForStore } from '../lib/scraping/registry';
 import { parseDlcNames } from '../lib/dlc-names';
 import { getRubRates } from '../lib/currency';
-import { offerPriceFields, recordPriceHistory } from '../lib/offers';
+import { offerPriceFields, recordPriceHistory, retireMissingOffers } from '../lib/offers';
 
 async function updateOffersForGame(
   game: any,
@@ -22,11 +22,24 @@ async function updateOffersForGame(
     }
 
     console.log(`  Scraping ${entry.name}...`);
-    const results = await scraper({
-      title: game.title,
-      steamAppId: game.steamAppId,
-      dlcNames: parseDlcNames(game.dlcNames),
-    });
+    let results;
+    try {
+      results = await scraper({
+        title: game.title,
+        steamAppId: game.steamAppId,
+        dlcNames: parseDlcNames(game.dlcNames),
+      });
+    } catch (error) {
+      // Leave this store's existing offers alone: a failed scrape says nothing
+      // about whether its listings are still there. Also stops one broken store
+      // from aborting the whole run.
+      console.warn(`   ! ${entry.name} failed, keeping existing offers:`, error);
+      continue;
+    }
+
+    // The scrape completed, so anything it didn't return is genuinely gone.
+    const retired = await retireMissingOffers(game.id, store.id, results.map((o) => o.url));
+    if (retired > 0) console.log(`   ${retired} listing(s) no longer sold, un-listed.`);
 
     for (const offer of results) {
       const price = offerPriceFields(offer, rates);

@@ -25,6 +25,35 @@ export function offerPriceFields(offer: ScrapedOffer, rates: Rates) {
   };
 }
 
+/**
+ * Retire the offers a store no longer lists.
+ *
+ * Listings churn constantly — a measured 2 of 31 for one game disappeared
+ * within half an hour. Nothing used to un-list them, so a sold-out listing kept
+ * its price and its Buy link forever. That skews worse than it sounds: cheap
+ * listings sell out first, so dead offers collect exactly where the "Best"
+ * badge points.
+ *
+ * `seenUrls` must come from a scrape that actually succeeded. Passing the empty
+ * list from a failed or timed-out store would retire that store's entire
+ * catalogue for the game — which is why `StoreOffers.ok` exists.
+ *
+ * Offers are marked unavailable rather than deleted: the URL is unique, so a
+ * listing that comes back is revived by the next upsert, and price history
+ * keeps pointing at something real.
+ */
+export async function retireMissingOffers(
+  gameId: string,
+  storeId: string,
+  seenUrls: string[]
+): Promise<number> {
+  const { count } = await prisma.offer.updateMany({
+    where: { gameId, storeId, isAvailable: true, url: { notIn: seenUrls } },
+    data: { isAvailable: false },
+  });
+  return count;
+}
+
 /** Don't record a second snapshot if one is already this recent. */
 const SNAPSHOT_MIN_GAP_MS = 60 * 60 * 1000;
 
