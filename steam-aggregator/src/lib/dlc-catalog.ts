@@ -72,29 +72,152 @@ export async function appDetails(appId: number, cc?: string, retryUnsuccessful =
 }
 
 /**
+ * Steam's app-info for an app, via api.steamcmd.net — a proxy for the data the
+ * `steamcmd` client sees, which the public store API doesn't expose.
+ *
+ * Third-party, so every caller here treats it as optional: if it's down or
+ * changes shape, we fall back to store-API-only behaviour rather than fail.
+ *
+ * `ok` distinguishes "the service answered and knows nothing about this app"
+ * from "the service didn't answer". They look the same and mean opposite
+ * things: the first is evidence an app is purged, the second is no evidence at
+ * all — and `dlcName` decides whether to discard a whole list based on which.
+ */
+type SteamcmdResult = { ok: true; app: Record<string, any> | null } | { ok: false };
+
+async function steamcmdInfo(appId: number): Promise<SteamcmdResult> {
+  try {
+    const res = await axios.get(`https://api.steamcmd.net/v1/info/${appId}`, { timeout: 20000 });
+    if (res.data?.status !== 'success') return { ok: false };
+    return { ok: true, app: res.data?.data?.[String(appId)] ?? null };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Every DLC appId for a game, from both sources Steam offers, because neither
+ * is complete and neither is a superset of the other:
+ *
+ *   - The store API's `dlc` array silently omits older DLC. For Stellaris it
+ *     returns 32 and leaves out Utopia, Synthetic Dawn and Humanoids Species
+ *     Pack — which duly showed up in the Steam Keys section.
+ *   - App-info's `extended.listofdlc` catches those, but is capped at 64
+ *     entries. Cities: Skylines (76), Euro Truck Simulator 2 (108) and Monster
+ *     Hunter: World (200) all report exactly 64, so it truncates silently.
+ *
+ * Measured union vs the better single source: Stellaris 32 → 53,
+ * Cities: Skylines 76 → 87, Euro Truck Simulator 2 108 → 110.
+ */
+async function dlcAppIds(appId: number): Promise<number[] | null> {
+  const meta = await appDetails(appId);
+  if (!meta?.data) return null; // couldn't even read the game — not a "no DLC" answer
+  const fromStore: number[] = meta.data.dlc ?? [];
+
+  const info = await steamcmdInfo(appId);
+  const raw = info.ok ? info.app?.extended?.listofdlc : undefined;
+  const fromAppInfo: number[] = raw
+    ? String(raw)
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n) && n > 0)
+    : [];
+
+  // Deduped without iterating a Set: the scripts compile to a target that would
+  // need --downlevelIteration for that, and this module has to stay importable
+  // by ts-node (see the note at the top).
+  const seen: Record<number, true> = {};
+  const union: number[] = [];
+  for (const id of fromStore.concat(fromAppInfo)) {
+    if (!seen[id]) {
+      seen[id] = true;
+      union.push(id);
+    }
+  }
+  return union;
+}
+
+/**
+ * `gone`: both sources say, definitively, that this app no longer exists.
+ * `unknown`: we couldn't find out. The difference decides whether one id can
+ * discard an entire game's DLC list — see `fetchDlcNames`.
+ */
+type NameLookup = { kind: 'name'; name: string } | { kind: 'gone' } | { kind: 'unknown' };
+
+/**
+ * A DLC's name, asked for in the order that costs least and concedes last.
+ *
+ * Steam answers "you're throttled" and "this app is gone" identically, with
+ * HTTP 200 and `success: false`. That ambiguity is the whole reason for the
+ * retry loop — and the reason a list is thrown away rather than cached partial.
+ *
+ * The union makes that ambiguity expensive and then unresolvable. Stellaris
+ * brings eight delisted apps (447680-7, "Symbols of Domination" among them),
+ * each costing 35s of backoff to learn what app-info answers instantly; and
+ * three purged ones (461071, 461073, 461461) that no source can name at all,
+ * which under a strict rule means Stellaris never gets a list.
+ *
+ * So app-info arbitrates. A `gone` verdict needs both sources to agree: Steam
+ * still refusing after the full backoff, AND app-info answering that it holds
+ * nothing for this id. If app-info is merely unreachable we have no second
+ * opinion, so the answer is `unknown` and the caller keeps the old guarantee.
+ */
+async function dlcName(id: number): Promise<NameLookup> {
+  const first = await appDetails(id); // no retries yet — cheap common case
+  if (first?.success && first.data?.name) return { kind: 'name', name: first.data.name as string };
+
+  const info = await steamcmdInfo(id);
+  if (info.ok) {
+    const name = info.app?.common?.name;
+    if (typeof name === 'string' && name) return { kind: 'name', name };
+  }
+
+  // Might genuinely have been throttling — now it's worth paying for backoff.
+  const retried = await appDetails(id, undefined, true);
+  if (retried?.success && retried.data?.name) {
+    return { kind: 'name', name: retried.data.name as string };
+  }
+
+  // `retried` is non-null only when Steam actually responded and said no. A
+  // null means the request itself failed, which is not evidence of anything.
+  const steamSaysNo = retried != null && !retried.success;
+  return steamSaysNo && info.ok ? { kind: 'gone' } : { kind: 'unknown' };
+}
+
+/**
  * Names for a set of DLC appIds. One request each — which is why a game's list
  * is cached rather than fetched per scrape.
  *
- * Returns null unless EVERY id resolved. A partial list is worse than none: it
+ * Returns null if any id is `unknown`. A partial list is worse than none: it
  * gets cached as the authoritative answer and silently stops filtering the DLC
  * it's missing. That already happened once — a throttled run resolved 59 of
  * Cities: Skylines' 76 add-ons and let "All That Jazz" through as the base game.
+ *
+ * A `gone` id is skipped instead, and doesn't spoil the list. It carries no name
+ * to filter by and no store can be selling it, so dropping it loses nothing —
+ * whereas failing on it would mean Stellaris, which has three, could never have
+ * a list at all.
  */
-export async function fetchDlcNames(dlcIds: number[]): Promise<string[] | null> {
+async function fetchDlcNames(dlcIds: number[]): Promise<string[] | null> {
   const names: string[] = [];
   for (const id of dlcIds) {
-    const d = await appDetails(id, undefined, true);
-    if (!d?.success || !d.data?.name) return null;
-    names.push(d.data.name as string);
+    const result = await dlcName(id);
+    if (result.kind === 'unknown') return null;
+    if (result.kind === 'name') names.push(result.name);
   }
   return names;
 }
 
-/** Look up a game's DLC ids and resolve them all to names. Null on any failure. */
-async function resolveDlcNames(appId: number): Promise<string[] | null> {
-  const meta = await appDetails(appId);
-  if (!meta?.data) return null;
-  const dlcIds: number[] = meta.data.dlc ?? [];
+/**
+ * Look up a game's DLC ids and resolve them all to names. Null on any failure.
+ *
+ * The one way to build a DLC list — shared by the request path and
+ * `enrich-games`, so the nightly refresh can't quietly use a narrower source
+ * than a visitor's first page view.
+ */
+export async function resolveDlcNames(appId: number): Promise<string[] | null> {
+  const dlcIds = await dlcAppIds(appId);
+  if (!dlcIds) return null;
   if (!dlcIds.length) return []; // genuinely no DLC — a real, cacheable answer
   return fetchDlcNames(dlcIds);
 }

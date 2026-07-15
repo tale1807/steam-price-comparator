@@ -1,5 +1,5 @@
 import { prisma } from '../lib/db/prisma';
-import { appDetails, fetchDlcNames } from '../lib/dlc-catalog';
+import { appDetails, resolveDlcNames } from '../lib/dlc-catalog';
 
 /**
  * Backfills game metadata from Steam's public appdetails API:
@@ -37,14 +37,9 @@ export async function enrichGames() {
     // "this game has no DLC" forever.
     let dlcNames = game.dlcNames;
     if (!dlcNames && meta?.data) {
-      const dlcIds: number[] = meta.data.dlc ?? [];
-      if (!dlcIds.length) {
-        dlcNames = JSON.stringify([]);
-      } else {
-        const names = await fetchDlcNames(dlcIds);
-        if (names) dlcNames = JSON.stringify(names);
-        else console.warn(`  ! ${game.title}: DLC lookup incomplete, will retry next run`);
-      }
+      const names = await resolveDlcNames(game.steamAppId);
+      if (names) dlcNames = JSON.stringify(names);
+      else console.warn(`  ! ${game.title}: DLC lookup incomplete, will retry next run`);
     }
 
     await prisma.game.update({
