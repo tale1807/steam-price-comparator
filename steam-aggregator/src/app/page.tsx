@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRegion } from "@/lib/region";
 import { getRubRates, formatPrice, convert } from "@/lib/currency";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
+import { regionCovers, REGION_UNKNOWN } from "@/lib/scraping/relevance";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
@@ -41,8 +42,14 @@ export default async function Home() {
 
   // Compared on priceRub, the RUB-normalised column — stores don't share a
   // currency, so raw `currentPrice` isn't comparable between them.
+  //
+  // Skipping listings that state regions this visitor isn't in matters more
+  // here than anywhere: a deal is ranked by how far it undercuts Steam, so a
+  // key that's cheap because it's Kazakh-only would head the list precisely
+  // because the visitor can't buy it.
   const bestByGame = new Map<string, (typeof candidates)[number]>();
   for (const offer of candidates) {
+    if (!regionCovers(offer.region, region.code)) continue;
     const incumbent = bestByGame.get(offer.gameId);
     if (!incumbent || offer.priceRub < incumbent.priceRub) {
       bestByGame.set(offer.gameId, offer);
@@ -117,7 +124,10 @@ export default async function Home() {
                   )}
                   <CardHeader className="pb-2">
                     <CardTitle className="text-lg line-clamp-1">{offer.game.title}</CardTitle>
-                    <div className="text-sm text-muted-foreground">{offer.store.name} - {offer.region}</div>
+                    <div className="text-sm text-muted-foreground">
+                      {offer.store.name}
+                      {offer.region !== REGION_UNKNOWN && offer.region ? ` · ${offer.region === "GLOBAL" ? "Global" : offer.region.split(",").join(" · ")}` : ""}
+                    </div>
                   </CardHeader>
                   <CardContent className="mt-auto pt-4 flex justify-between items-end">
                     <div>

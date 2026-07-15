@@ -460,10 +460,147 @@ export function classifyTypeWithDescription(title: string, description?: string 
   return classifyType(title);
 }
 
-/** Classify a listing's region (RU / CIS / GLOBAL) from its title. */
+/**
+ * A listing that works everywhere. "world" and "мир" belong here as much as
+ * "global": sellers write all of them, and the old rule matched only
+ * "worldwide", so "Steam AUTO / WORLD" and "Steam АВТО / МИР" were filed as
+ * Russian keys.
+ */
+// Cyrillic word boundaries. JavaScript's \b is ASCII-only — it sees every
+// Russian letter as a non-word character, so /\bмир\b/ matches nothing at all
+// and "Steam АВТО / МИР" reads as having no region. Same trap as \w, which is
+// why the account rules spell endings [а-яё] by hand.
+const RU_ = '(?<![а-яё])';
+const _RU = '(?![а-яё])';
+const cyr = (word: string) => new RegExp(`${RU_}${word}${_RU}`, 'i');
+
+const GLOBAL_RE = new RegExp(
+  [
+    'global|глобал|worldwide|world wide|\\bworld\\b|\\brow\\b',
+    `${RU_}мир${_RU}`,
+    'region\\s*free|регион\\s*фри|без\\s+региональн|no\\s+region\\s+lock',
+    'все\\s+регион|all\\s+countries|любой\\s+стране',
+  ].join('|'),
+  'i'
+);
+
+/**
+ * Country words → the ISO code the region config uses.
+ *
+ * Bare "by" and "us" are deliberately absent: they are English words. /\bby\b/
+ * reads "Dead by Daylight" as a Belarus listing, and /\bus\b/ would do the same
+ * to "Among Us". A two-letter code is only safe when it isn't also a word.
+ */
+const COUNTRY_WORDS: [RegExp, string][] = [
+  [/(\bru\b|\brus\b|\brf\b|russia)|росси|рф(?![а-яё])/i, 'RU'],
+  [/(\bblr\b|belarus)|беларус|белорус/i, 'BY'],
+  [/(\bkz\b|\bkaz\b|kazakh)|казахст|кз(?![а-яё])/i, 'KZ'],
+  [/(\bua\b|\bukr\b|ukrain)|украин|укр(?![а-яё])/i, 'UA'],
+  [/(\btr\b|turkey|turkiye)|турци/i, 'TR'],
+  [/(\bar\b|\barg\b|argentin)|аргентин/i, 'AR'],
+  [/(\bcn\b|china)|китай/i, 'CN'],
+  [/(\busa\b|united states)|сша/i, 'US'],
+];
+
+/** The CIS countries this app has regions for. */
+const CIS_CODES = ['RU', 'BY', 'KZ', 'UA'];
+
+/**
+ * Russia carved out of an otherwise-CIS listing. Sellers are explicit about it
+ * because it's the whole point of the listing — "CIS (NO RU)", "кроме РФ".
+ */
+const EXCLUDES_RU_RE =
+  /(no\s*ru\b|without\s+ru\b|except\s+ru|кроме\s+(рф|росси)|без\s+(рф|росси)|не\s+для\s+(рф|росси)|исключая\s+(рф|росси)|ru\s*-\s*no|нет\s+рф)/i;
+
+/** A listing whose title says nothing about where it works. */
+export const REGION_UNKNOWN = 'UNKNOWN';
+
+/**
+ * Which regions a listing actually covers, as "GLOBAL", "UNKNOWN", or a
+ * comma-separated list of ISO codes ("KZ,UA").
+ *
+ * This used to be three lines that returned GLOBAL for "global", CIS for "cis",
+ * and **RU for everything else**. Defaulting to Russia meant a key sold for
+ * Kazakhstan and Ukraine — "Max Payne 2 ⚡️•KZ/UA🎁STEAM AUTO", 30 ₽ — was filed
+ * as Russian and took the Best badge, while keys that work in Russia start at
+ * 200 ₽. Nineteen live listings claimed RU while their own titles said KZ, UA,
+ * TR, China or Argentina.
+ *
+ * UNKNOWN is deliberately distinct from RU. Most sellers say nothing at all,
+ * and guessing "Russia" is what caused this; guessing "not Russia" would hide
+ * most of the catalogue. Unknown listings are still shown — we just no longer
+ * claim to know something we don't.
+ */
 export function classifyRegion(title: string): string {
-  const s = title.toLowerCase();
-  if (/(global|worldwide|\brow\b)/.test(s)) return "GLOBAL";
-  if (/(cis|снг)/.test(s)) return "CIS";
-  return "RU";
+  const s = normalize(title);
+
+  const codes = new Set<string>();
+  for (const [re, code] of COUNTRY_WORDS) if (re.test(s)) codes.add(code);
+  if (/\bcis\b/i.test(s) || cyr('снг').test(s)) for (const c of CIS_CODES) codes.add(c);
+
+  // An explicit carve-out beats any list that would otherwise include Russia.
+  const excludesRu = EXCLUDES_RU_RE.test(s);
+  if (excludesRu) codes.delete('RU');
+
+  // "Global" wins only when nothing narrows it: "Steam Gift RU / World" is a
+  // seller listing both, but "CIS (NO RU) / Region Free" is a carve-out and the
+  // carve-out is the informative half.
+  if (GLOBAL_RE.test(s) && !excludesRu) return 'GLOBAL';
+
+  if (!codes.size) return REGION_UNKNOWN;
+  return Array.from(codes).sort().join(',');
+}
+
+/**
+ * The seller refusing a region in the description, whatever the title claims.
+ *
+ * This is not a corner case — it's the listing that led the page. "Max Payne 2
+ * / Steam AUTO / WORLD" costs 31 ₽ and its description reads "игра не
+ * отправляется на данные регионы🚫: россия". The title says WORLD; the seller
+ * means the world except the one country we serve. Keys that do work in Russia
+ * start around 200 ₽, so the excluded ones took the Best badge by being
+ * cheaper for exactly the reason they were useless.
+ *
+ * Matched as a refusal verb near "россия"/"РФ" within one clause, rather than
+ * as fixed phrases, because sellers write "не отправляется на", "не
+ * активируется в", "не работает в" for the same thing.
+ */
+const DESCRIPTION_EXCLUDES_RU_RE =
+  /не\s+(отправля|высыла|активиру|работа|подход|принима)[а-яё]*[^.!?;]{0,80}(росси|рф(?![а-яё]))/i;
+
+/**
+ * Region for a listing, preferring what the seller says over what the title
+ * advertises. Same principle as `classifyTypeWithDescription`: the title is
+ * marketing, the description is the terms.
+ *
+ * "GLOBAL!RU" means everywhere except Russia — a real and common shape that a
+ * plain code list can't express, since we don't enumerate the world.
+ */
+export function classifyRegionWithDescription(
+  title: string,
+  description?: string | null
+): string {
+  const base = classifyRegion(title);
+  if (!description || !DESCRIPTION_EXCLUDES_RU_RE.test(description.toLowerCase())) return base;
+
+  if (base === 'GLOBAL' || base === REGION_UNKNOWN) return 'GLOBAL!RU';
+  const kept = base.split(',').filter((c) => c !== 'RU');
+  return kept.length ? kept.join(',') : 'GLOBAL!RU';
+}
+
+/**
+ * Does a listing reach this visitor?
+ *
+ * UNKNOWN counts as yes: the title simply didn't say, and refusing to rank
+ * every unlabelled listing would empty the site. Only an explicit list that
+ * leaves the country out — or an explicit refusal — is treated as "not for you".
+ */
+export function regionCovers(region: string, country: string): boolean {
+  const code = country.toUpperCase();
+  if (region.startsWith('GLOBAL')) {
+    const [, excluded] = region.split('!');
+    return !excluded || !excluded.split(',').includes(code);
+  }
+  if (region === REGION_UNKNOWN || !region) return true;
+  return region.split(',').includes(code);
 }
