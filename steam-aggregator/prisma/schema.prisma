@@ -75,15 +75,26 @@ model Offer {
   store             Store    @relation(fields: [storeId], references: [id])
 }
 
+/// One row per game per offer type per refresh: the cheapest offer we could
+/// find at that moment. Lets the app answer "is this price any good?" instead
+/// of only "what is it right now".
+///
+/// Split by type for the same reason the UI is: an account rental is temporary
+/// access and almost always undercuts a key, so a single "cheapest" series
+/// would just track rentals and call it the price of the game.
 model PriceHistory {
   id                String   @id @default(uuid())
   gameId            String
+  /// Which store was cheapest at the time. Null if that store later vanishes.
   storeId           String?
 
-  price             Float
+  type              String   @default("KEY") // KEY | GIFT | ACCOUNT
+  /// RUB-normalised, like Offer.priceRub — a series has to be comparable over
+  /// time, and stores don't share a currency.
+  priceRub          Float
   recordedAt        DateTime @default(now())
 
   game              Game     @relation(fields: [gameId], references: [id])
 
-  @@index([gameId, recordedAt])
+  @@index([gameId, type, recordedAt])
 }
