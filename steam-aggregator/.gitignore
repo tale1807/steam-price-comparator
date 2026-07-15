@@ -26,6 +26,9 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
+# .env is not committed: docker-compose reads it on the server, where it holds
+# the real database password. Copy .env.example instead.
+.env
 .env*.local
 
 # vercel
@@ -42,10 +45,7 @@ next-env.d.ts
 dev.db
 npm_output.log
 
-# local database
-# dev.db is a local SQLite cache rebuilt by `npm run seed/discover/enrich/sync`.
-# Tracking it meant every scrape dirtied the tree, a `git restore` silently wiped
-# a populated database, and a stale committed copy drifted behind prisma/migrations
-# until the app 500'd.
+# Leftovers from the SQLite era — the database is Postgres now (see DEPLOY.md),
+# so these only guard against an old dev.db resurfacing in a stale checkout.
 /prisma/dev.db
 /prisma/dev.db-journal

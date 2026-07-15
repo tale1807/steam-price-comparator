@@ -1,0 +1,73 @@
+# Production stack for a single VPS: Postgres, the Next.js server, and the cron
+# scheduler. Everything talks over the internal network; only the web port is
+# published, and only to localhost — nginx terminates TLS in front of it.
+#
+# Postgres is on the same box on purpose. This app makes a handful of queries
+# per page against a database measured in megabytes; a managed instance would
+# add a network hop, a bill, and — since every affordable managed Postgres is
+# hosted outside Russia — a dependency on exactly the route we're avoiding.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-steamprices}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-steamprices}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No `ports:` — nothing outside this network has any business reaching the
+    # database, and a published 5432 on a public IP is found within hours.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-steamprices}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Applies migrations, then exits. Web and worker wait for it to finish so
+  # neither can serve or scrape against a schema that isn't there yet.
+  migrate:
+    build:
+      context: .
+      target: worker
+    command: npx prisma migrate deploy
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      NODE_ENV: production
+    # Bound to loopback: the only public entrance is nginx on 80/443.
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: .
+      target: worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      NODE_ENV: production
+      # Full catalogue sync every 6h, Steam metadata refresh at 03:00.
+      PRICE_CRON: ${PRICE_CRON:-0 */6 * * *}
+      CATALOG_CRON: ${CATALOG_CRON:-0 3 * * *}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
