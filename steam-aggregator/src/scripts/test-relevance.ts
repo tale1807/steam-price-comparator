@@ -177,6 +177,15 @@ const skylinesDlc = [
 ];
 const cyberpunkDlc = ['Cyberpunk 2077: Phantom Liberty'];
 const armaDlc = ['Arma 3 Apex', 'Arma 3 Laws of War', 'Arma 3 Helicopters', 'Arma 3 Creator Pack'];
+// Real names from Steam's list. Note the category suffixes sellers drop.
+const stellarisDlc = [
+  'Stellaris: Synthetic Dawn Story Pack',
+  'Stellaris: Humanoids Species Pack',
+  'Stellaris: Leviathans Story Pack',
+  'Stellaris: Galaxy Edition Upgrade Pack',
+  'Stellaris: Nemesis',
+];
+const arkDlc = ['ARK: Scorched Earth - Expansion Pack', 'ARK: Aberration - Expansion Pack'];
 
 const namedDlc: [string, string, string[], boolean][] = [
   ['CITIES: SKYLINES - ALL THAT JAZZ ✅STEAM + BONUS', 'Cities: Skylines', skylinesDlc, false],
@@ -187,12 +196,30 @@ const namedDlc: [string, string, string[], boolean][] = [
   ['Arma 3 Apex', 'Arma 3', armaDlc, false],
   ['Arma 3 Laws of War', 'Arma 3', armaDlc, false],
 
+  // Sellers drop Valve's category suffix — Steam calls it "Synthetic Dawn Story
+  // Pack", Steampay sells it as "Stellaris - Synthetic Dawn". Requiring the
+  // suffix left this in Steam Keys at 255 ₽ with the Best badge, against the
+  // real 595 ₽ game.
+  ['Stellaris - Synthetic Dawn', 'Stellaris', stellarisDlc, false],
+  ['Stellaris - Humanoids Species Pack', 'Stellaris', stellarisDlc, false],
+  ['Stellaris Leviathans', 'Stellaris', stellarisDlc, false],
+  ['ARK: Scorched Earth', 'ARK', arkDlc, false],
+  // The suffix still isn't required when it's the distinctive part.
+  ['Stellaris: Galaxy Edition Upgrade Pack', 'Stellaris', stellarisDlc, false],
+
   // The base game itself, and boilerplate around it, must survive.
   ['Cities: Skylines', 'Cities: Skylines', skylinesDlc, true],
   ['Cities: Skylines + Подарки', 'Cities: Skylines', skylinesDlc, true],
   ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', skylinesDlc, true],
   ['Arma 3 - Steam key Global💳0% fees Card', 'Arma 3', armaDlc, true],
   ['Cyberpunk 2077 ⚡️AUTODELIVERY 💳0%', 'Cyberpunk 2077', cyberpunkDlc, true],
+  // Stripping the category suffix must not swallow the game. "Stellaris" alone
+  // carries no add-on's distinctive word, and an edition of the base game is
+  // still the base game.
+  ['Stellaris', 'Stellaris', stellarisDlc, true],
+  ['Stellaris / Steam АВТО / РУ + МИР', 'Stellaris', stellarisDlc, true],
+  ['Stellaris (РФ/СНГ/LATAM/TR) STEAM КЛЮЧ', 'Stellaris', stellarisDlc, true],
+  ['ARK: Survival Evolved Steam Key Global', 'ARK', arkDlc, true],
   // "base game + all DLC" bundles may name the add-ons.
   ['CYBERPUNK 2077 + DLC: PHANTOM LIBERTY | ALL DLC | STEAM', 'Cyberpunk 2077', cyberpunkDlc, true],
   ['✅ARMA 3 | Ultimate Edition (+11 DLC) | ALL DLC (Steam Key)', 'Arma 3', armaDlc, true],

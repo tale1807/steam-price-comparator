@@ -260,6 +260,21 @@ function oneWordNameLeadsTitle(listingTitle: string, gameTitle: string): boolean
 }
 
 /**
+ * Valve's category suffix on a DLC name — "Synthetic Dawn **Story Pack**",
+ * "Humanoids **Species Pack**". It's taxonomy, not part of what anyone calls
+ * the thing, so sellers routinely drop it: Steam's name is "Stellaris:
+ * Synthetic Dawn Story Pack" and the listing says "Stellaris - Synthetic Dawn".
+ * Requiring the suffix meant that add-on sat in Steam Keys at 255 ₽ wearing the
+ * Best badge, against the real 595 ₽ game.
+ *
+ * Only the trailing "<category> Pack" is stripped, and only to decide what a
+ * listing must carry. "Deluxe Upgrade Pack" and "Content Creator Pack" don't
+ * match — their distinctive word isn't the category.
+ */
+const DLC_CATEGORY_SUFFIX =
+  /\s+(story|species|content|music|scenario|expansion|character|weapon|mission|map|skin|costume|quest)\s+pack$/i;
+
+/**
  * The words of a DLC's name that aren't the base game's — "Cities: Skylines -
  * Campus Radio" → ["campus", "radio"]. Those are what a reseller's title has to
  * carry to be selling the add-on rather than the game.
@@ -270,7 +285,15 @@ function oneWordNameLeadsTitle(listingTitle: string, gameTitle: string): boolean
  */
 function dlcSuffixTokens(dlcName: string, gameTitle: string): string[] | null {
   const gameToks = new Set(titleTokens(gameTitle));
-  const rest = titleTokens(dlcName).filter((t) => !gameToks.has(t));
+
+  // Prefer the name without Valve's category suffix, but only if something
+  // distinctive survives it — a hypothetical "Stellaris: Story Pack" would
+  // otherwise strip down to nothing and stop proving anything at all.
+  const stripped = dlcName.replace(DLC_CATEGORY_SUFFIX, '');
+  const strippedRest = titleTokens(stripped).filter((t) => !gameToks.has(t));
+  const rest = strippedRest.length
+    ? strippedRest
+    : titleTokens(dlcName).filter((t) => !gameToks.has(t));
   if (!rest.length) return null;
 
   const distinctive = rest.some(
