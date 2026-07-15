@@ -9,6 +9,8 @@ export interface PriceStats {
   samples: number;
   /** Oldest snapshot we hold. */
   since: Date;
+  /** Snapshots oldest-first, for drawing the trend. */
+  series: { at: Date; priceRub: number }[];
 }
 
 /**
@@ -28,20 +30,27 @@ export async function getPriceStats(gameId: string): Promise<Map<string, PriceSt
     orderBy: { recordedAt: 'asc' },
   });
 
-  const byType = new Map<string, { prices: number[]; since: Date }>();
+  const byType = new Map<string, { at: Date; priceRub: number }[]>();
   for (const row of rows) {
     const bucket = byType.get(row.type);
-    if (bucket) bucket.prices.push(row.priceRub);
-    else byType.set(row.type, { prices: [row.priceRub], since: row.recordedAt });
+    const point = { at: row.recordedAt, priceRub: row.priceRub };
+    if (bucket) bucket.push(point);
+    else byType.set(row.type, [point]);
   }
 
   const stats = new Map<string, PriceStats>();
-  for (const [type, { prices, since }] of Array.from(byType.entries())) {
-    const sorted = prices.slice().sort((a, b) => a - b);
+  for (const [type, series] of Array.from(byType.entries())) {
+    const sorted = series.map((p) => p.priceRub).sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
     const typicalRub =
       sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-    stats.set(type, { lowestRub: sorted[0], typicalRub, samples: sorted.length, since });
+    stats.set(type, {
+      lowestRub: sorted[0],
+      typicalRub,
+      samples: sorted.length,
+      since: series[0].at, // rows come back oldest-first
+      series,
+    });
   }
   return stats;
 }
