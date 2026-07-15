@@ -106,6 +106,13 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
         update: {
           title: offer.title,
           ...price,
+          // Re-classify on every refresh. These used to be create-only, which
+          // froze an offer's type at whatever the classifier said the first
+          // time it was seen: every later fix to the account/DLC rules was
+          // inert for offers already stored, and a seller who reworked a
+          // listing kept the old verdict forever.
+          region: offer.region,
+          type: offer.type,
           isAvailable: true,
           lastVerifiedAt: new Date(),
         },
