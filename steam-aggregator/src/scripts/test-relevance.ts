@@ -111,6 +111,30 @@ const relevance: [string, string, boolean][] = [
   ['Path of Exile 2 | Steam | Global', 'Path of Exile 2', true],
   ['Last Epoch Steam Key RU', 'Last Epoch', true],
   ['Hogwarts Legacy (Steam Gift RU)', 'Hogwarts Legacy', true],
+
+  // Twitch drop bundles: cosmetics earned by watching streams, resold as codes.
+  // Nothing in the title says they aren't the game, and at 100 ₽ against 5002
+  // for New World they head the ranking.
+  ['New World: Aeternum ⚔️【TWITCH DROPS】🏺680+ REWARDS • SKINS • ITEMS', 'New World: Aeternum', false],
+  ['HUNT: SHOWDOWN 1896 🔦【TWITCH DROPS】🎯30468+ REWARDS•SKINS•ITEMS', 'Hunt: Showdown 1896', false],
+  ['🔥Rocket League🎖️Twitch Drops⭐133 items + 🎁', 'Rocket League®', false],
+
+  // Add-ons Steam's own DLC list can't help with, so the word has to.
+  // A chapter whose licence lapsed is delisted, so it is absent from Steam's
+  // 38 DLC for Dead by Daylight — while resellers still sell the key.
+  ['Dead by Daylight - Hellraiser Chapter', 'Dead by Daylight', false],
+  // An upgrade is sold to someone who already owns the game. This one belongs
+  // to the original game's app, not the Director's Cut, so no DLC list has it.
+  ["DEATH STRANDING DIRECTOR'S CUT UPGRADE", "DEATH STRANDING DIRECTOR'S CUT", false],
+  ['DEATH STRANDING DIRECTOR´S CUT UPGRADE STEAM KEY RU+CIS', "DEATH STRANDING DIRECTOR'S CUT", false],
+  ['Fallout 4: Anniversary Upgrade', 'Fallout 4', false],
+  // Steam calls it "Vault Hunter Upgrade Pack 2"; the seller writes "Hunters".
+  // The list had it and the matcher missed by one letter — the word catches it.
+  ['Borderlands 2: Ultimate Vault Hunters Upgrade Pack 2', 'Borderlands 2', false],
+
+  // …and the full editions those words must not eat.
+  ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', true],
+  ['DayZ Deluxe Edition', 'DayZ', true],
 ];
 
 // ── KEY / GIFT / ACCOUNT from the title ─────────────────────────────────────

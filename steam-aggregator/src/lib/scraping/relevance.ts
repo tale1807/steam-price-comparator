@@ -31,12 +31,29 @@ const NON_GAME_MARKERS = [
   'final hours', 'soundtrack', 'саундтрек', 'artbook', 'artbук', 'ost ',
   // Cheat software sold alongside the game ("Left 4 Dead 2 helper by BauntiCheats")
   'cheat', 'чит', 'helper', 'aimbot', 'wallhack',
+  // Twitch drop bundles: cosmetics earned by watching streams, resold as codes.
+  // Nothing in the title says they aren't the game, and at 100 ₽ against 5002
+  // for New World they head the ranking — "New World: Aeternum ⚔️【TWITCH
+  // DROPS】🏺680+ REWARDS • SKINS • ITEMS".
+  'twitch',
 ];
 
 // Add-on / expansion indicators…
 const DLC_MARKERS = [
   'dlc', 'дополнение', 'expansion', 'add-on', 'addon', 'аддон',
   'season pass', 'сезонный пропуск', 'season-pass',
+  // Add-ons Steam's own DLC list can't tell us about, so the word has to.
+  //
+  // "chapter" — Dead by Daylight sells its add-ons as chapters, and Steam lists
+  // 38 DLC for it without "Hellraiser Chapter" among them: a chapter whose
+  // licence lapsed is delisted, but resellers still sell the key. It led the
+  // Steam Keys section at 369 ₽.
+  //
+  // "upgrade" — an upgrade is by definition sold to someone who already owns
+  // the game. "DEATH STRANDING DIRECTOR'S CUT UPGRADE" belongs to the original
+  // game's app, not the Director's Cut we track, so no DLC list can catch it;
+  // it led at 139 ₽ against ~2500 for the game.
+  'chapter', 'глава', 'upgrade', 'апгрейд',
 ];
 // …unless one of these shows the base game is included. Bare 'ultimate' is
 // deliberately absent: it shows up inside game names ("Fall Guys: Ultimate
