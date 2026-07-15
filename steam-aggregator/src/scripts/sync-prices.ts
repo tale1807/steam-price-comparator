@@ -52,6 +52,11 @@ async function updateOffersForGame(
         update: {
           title: offer.title,
           ...price,
+          // Kept in step with ensureFreshOffers: an offer's type has to be
+          // re-decided on every refresh, or classifier fixes never reach the
+          // offers already in the table. See the note there.
+          region: offer.region,
+          type: offer.type,
           isAvailable: true,
           lastVerifiedAt: new Date(),
         },
