@@ -3,7 +3,7 @@ import {
   isRelevant,
   isSteamListingWithDescription,
   classifyTypeWithDescription,
-  classifyRegion,
+  classifyRegionWithDescription,
 } from './relevance';
 
 const UA =
@@ -60,7 +60,9 @@ export async function scrapePlati({
         title: rawTitle,
         currentPrice,
         currency: 'RUB', // Plati prices in roubles (price_rur)
-        region: classifyRegion(title),
+        // The seller's terms beat the title: listings advertised as WORLD often
+        // say "не отправляется на данные регионы: россия" in the description.
+        region: classifyRegionWithDescription(rawTitle, item.description),
         type,
       });
     }

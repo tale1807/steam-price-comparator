@@ -13,6 +13,9 @@ import {
   classifyType,
   classifyTypeWithDescription,
   isSteamListingWithDescription,
+  classifyRegion,
+  classifyRegionWithDescription,
+  regionCovers,
 } from '../lib/scraping/relevance';
 import { readCategory } from '../lib/scraping/ggsel';
 
@@ -263,6 +266,82 @@ const ggselCategories: [string, string][] = [
   ['Elden Ring аккаунты PlayStation', 'REJECT'],
 ];
 
+// ── Which regions a listing actually covers ─────────────────────────────────
+// Real titles. The old rule returned RU for anything it didn't recognise, so a
+// Kazakh/Ukrainian key led the Russian page at 30 ₽ while keys that work in
+// Russia start at 200.
+const regions: [string, string][] = [
+  // Explicitly not Russia — the bug this fixes.
+  ['Max Payne 2: The Fall of Max Payne⚡️•KZ/UA🎁STEAM AUTO', 'KZ,UA'],
+  ['Arma 3 - Steam KZ / UA', 'KZ,UA'],
+  ['EA SPORTS FC™ 25 | STEAM GIFT China - Китай', 'CN'],
+  ['Terraria - STEAM Gift 🚚Instant delivery🚚 (For Turkey)', 'TR'],
+  ['CIS (NO RU) | HELLDIVERS 2 Steam Key', 'BY,KZ,UA'],
+
+  // Global, in every spelling sellers use. The old rule only knew "worldwide",
+  // so these were filed as Russian.
+  ['Max Payne 2: The Fall of Max Payne / Steam AUTO / WORLD', 'GLOBAL'],
+  ['Max Payne 2: The Fall of Max Payne / Steam АВТО / МИР', 'GLOBAL'],
+  ['Portal 2 ✅ STEAM KEY GLOBAL', 'GLOBAL'],
+  ['Rust | Steam | Region Free', 'GLOBAL'],
+  ['Palworld ROW AUTO', 'GLOBAL'],
+
+  // Includes Russia.
+  ['Portal 2 (Steam Gift RU)', 'RU'],
+  ['🔥 Portal 2 | Steam RU+UA+KZ+CIS 🔥', 'BY,KZ,RU,UA'],
+  ['Devil May Cry 5 + Vergil🔑Steam Key RU+CIS', 'BY,KZ,RU,UA'],
+
+  // Says nothing — which is NOT the same as "Russia".
+  ['Max Payne 2: The Fall of Max Payne СТИМ Steam Gift', 'UNKNOWN'],
+  ['Dead by Daylight', 'UNKNOWN'],
+];
+
+// Does a listing reach the visitor? Unknown counts as yes — the title just
+// didn't say, and hiding every unlabelled listing would empty the site.
+const coverage: [string, string, boolean][] = [
+  ['KZ,UA', 'RU', false],
+  ['CN', 'RU', false],
+  ['BY,KZ,UA', 'RU', false],
+  ['GLOBAL', 'RU', true],
+  ['UNKNOWN', 'RU', true],
+  ['BY,KZ,RU,UA', 'RU', true],
+  ['KZ,UA', 'KZ', true],
+  // "Everywhere except Russia" — a real shape a code list can't express.
+  ['GLOBAL!RU', 'RU', false],
+  ['GLOBAL!RU', 'KZ', true],
+];
+
+// ── The seller's terms beat the title ───────────────────────────────────────
+// Real listing: titled WORLD, 31 ₽, and its description refuses Russia. Keys
+// that work in Russia start around 200 ₽, so this took the Best badge for
+// precisely the reason it was useless.
+const NO_RU_DESC =
+  'Автоматическая доставка 24/7. Инструкция где проверить регион аккаунта. ' +
+  'игра не отправляется на данные регионы🚫: россия. возможна отправка на следующие ' +
+  'регионы: - беларусь - снг (азербайджан...)';
+const regionsWithDesc: [string, string | null, string][] = [
+  ['Max Payne 2: The Fall of Max Payne / Steam AUTO / WORLD', NO_RU_DESC, 'GLOBAL!RU'],
+  // Same title, no such clause → still global.
+  ['Max Payne 2: The Fall of Max Payne / Steam AUTO / WORLD', 'Моментальная доставка ключа.', 'GLOBAL'],
+  // A description that merely mentions Russia must not exclude it.
+  ['Portal 2 (Steam Gift RU)', 'Подарок для России и СНГ. Активация в Steam.', 'RU'],
+  ['Portal 2 ✅ STEAM KEY GLOBAL', null, 'GLOBAL'],
+];
+
+console.log('region from description…');
+for (const [title, desc, want] of regionsWithDesc) {
+  check('classifyRegionWithDescription', classifyRegionWithDescription(title, desc), want, title);
+}
+
+console.log('region parsing…');
+for (const [title, want] of regions) {
+  check('classifyRegion', classifyRegion(title), want, title);
+}
+console.log('region coverage…');
+for (const [region, country, want] of coverage) {
+  check('regionCovers', regionCovers(region, country), want, `${region} → ${country}`);
+}
+
 console.log('ggsel category…');
 for (const [searchTitle, want] of ggselCategories) {
   check('readCategory', readCategory(searchTitle)?.type ?? 'null', want, searchTitle);
@@ -295,7 +374,10 @@ const total =
   types.length +
   descriptions.length +
   platforms.length +
-  ggselCategories.length;
+  ggselCategories.length +
+  regions.length +
+  regionsWithDesc.length +
+  coverage.length;
 if (failures) {
   console.log(`\n${failures}/${total} FAILED`);
   process.exit(1);

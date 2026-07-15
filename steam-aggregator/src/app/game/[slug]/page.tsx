@@ -15,6 +15,7 @@ import { Sparkline } from "@/app/components/sparkline";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import { dlcNamesWithin } from "@/lib/dlc-catalog";
+import { regionCovers, REGION_UNKNOWN } from "@/lib/scraping/relevance";
 import Link from "next/link";
 import { Metadata } from "next";
 import type { Game } from "@prisma/client";
@@ -146,7 +147,7 @@ function OfferSection({
                   <TableCell className="max-w-[320px] truncate text-muted-foreground" title={offer.title || undefined}>
                     {offer.title || "—"}
                   </TableCell>
-                  <TableCell>{offer.region}</TableCell>
+                  <TableCell className="whitespace-nowrap">{regionLabel(offer.region)}</TableCell>
                   <TableCell className="text-right font-bold whitespace-nowrap">
                     {formatPrice(offer.currentPrice, offer.currency, currency, rates)}
                   </TableCell>
@@ -191,6 +192,17 @@ function OffersSkeleton() {
 
 /** How long a first visit waits for a game's DLC list before giving up on it. */
 const DLC_WAIT_MS = 15_000;
+
+/**
+ * The Region cell. Most listings don't say where they work, and the honest
+ * answer for those is a dash — the column used to print "RU" for them because
+ * that was the parser's default, which is exactly the claim we couldn't make.
+ */
+function regionLabel(region: string): string {
+  if (region === REGION_UNKNOWN || !region) return "—";
+  if (region === "GLOBAL") return "Global";
+  return region.split(",").join(" · ");
+}
 
 /**
  * Shown when we can't yet tell this game's DLC from the game itself, which is
@@ -246,17 +258,30 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
     getPriceStats(game.id),
   ]);
 
-  const byType = (type: string) => offers.filter((o) => o.type === type) as OfferWithStore[];
+  // A listing that names its regions and doesn't name this one can't be bought
+  // here, so it must not be ranked here — a 30 ₽ Kazakh key is not Russia's
+  // best price, it's not a Russian price at all. Listings that say nothing are
+  // kept: see `regionCovers`.
+  const available = offers.filter((o) => regionCovers(o.region, region.code));
+  const byType = (type: string) =>
+    available.filter((o) => o.type === type) as OfferWithStore[];
+  const hiddenByRegion = offers.length - available.length;
 
   // Offers are cached for hours, so say when we last looked rather than letting
   // a stale price pass for a live one.
-  const checkedAt = offers.reduce<Date | null>(
+  const checkedAt = available.reduce<Date | null>(
     (newest, o) => (!newest || o.lastVerifiedAt > newest ? o.lastVerifiedAt : newest),
     null
   );
 
   return (
     <div className="space-y-8">
+      {hiddenByRegion > 0 && (
+        <p className="text-sm text-muted-foreground -mt-2">
+          {hiddenByRegion} listing{hiddenByRegion === 1 ? "" : "s"} hidden: the seller states
+          regions that don&apos;t include {region.flag} {region.label}.
+        </p>
+      )}
       {checkedAt && (
         <p className="text-sm text-muted-foreground -mt-2">
           Prices checked {describeAge(checkedAt)}.
