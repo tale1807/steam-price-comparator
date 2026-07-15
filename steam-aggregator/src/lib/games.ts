@@ -3,7 +3,7 @@ import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
 import { parseDlcNames } from './dlc-names';
 import { getRubRates } from './currency';
-import { offerPriceFields, recordPriceHistory } from './offers';
+import { offerPriceFields, recordPriceHistory, retireMissingOffers } from './offers';
 
 const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
 const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
@@ -90,9 +90,14 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
     dlcNames: parseDlcNames(game.dlcNames),
   });
   const rates = await getRubRates();
-  for (const { storeName, offers } of perStore) {
+  for (const { storeName, offers, ok } of perStore) {
     const sid = storeId.get(storeName);
     if (!sid) continue;
+
+    // Only a completed scrape can tell us a listing is gone. A failed one
+    // returns the same empty list and would retire the store's whole catalogue.
+    if (ok) await retireMissingOffers(game.id, sid, offers.map((o) => o.url));
+
     for (const offer of offers) {
       const price = offerPriceFields(offer, rates);
       if (!price) continue; // no FX rate — see offerPriceFields
