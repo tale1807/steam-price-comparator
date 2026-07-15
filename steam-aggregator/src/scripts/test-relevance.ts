@@ -171,6 +171,32 @@ const descriptions: [string, string, string][] = [
   ['God of WAR ❤️550 Games⭐Steam Deck',
    'Внимание! Вы приобретаете постоянный доступ к офлайн-аккаунту Steam. Аккаунт выдается ' +
      'в пользование сроком выбранным при оплате.', 'ACCOUNT'],
+  // Russian declines "общий". This one says ОБЩЕМУ (dative) and nothing else —
+  // 189 ₽ at the top of Detroit: Become Human's Steam Keys.
+  ['Detroit: Become Human+Beyond: Two Souls+Heavy Rain🌐',
+   '💠Сразу после оплаты вы получаете доступ к общему АККАУНТУ Detroit: Become Human+' +
+     'Beyond: Two Souls+Heavy Rain🌐 🔥На игру будут выходить ПАТЧИ регулярно.', 'ACCOUNT'],
+  // "Учётная запись" is just another word for account, and this seller uses no
+  // other. The English line has a word inside "shared … account" too. 113 ₽ at
+  // the top of Horizon Zero Dawn's Steam Keys.
+  ['⭐️ Horizon Zero Dawn Complete Edition [Steam/Global]',
+   '✅It is a SHARED STEAM account only used in offline mode! ✅Это ОБЩАЯ учетная запись ' +
+     'STEAM, используемая только в автономном режиме! ✅МГНОВЕННАЯ ДОСТАВКА сразу после покупки!',
+   'ACCOUNT'],
+  // Never says "shared" or hands over credentials: the tell is that the
+  // account's own mailbox ships with it. 4990 ₽, and still an account.
+  ['EA SPORTS FIFA 23 STEAM',
+   '🌀НАЗВАНИЕ: EA SPORTS FIFA 23 ⚡️ Готовый аккаунт Steam с игрой EA SPORTS FIFA 23 ' +
+     '✅ На аккаунте уже приобретена FIFA 23. ✅ В комплекте идет почта от аккаунта. ' +
+     '✅ Полная смена данных после покупки: • смена пароля', 'ACCOUNT'],
+  // The trap these markers must not fall into: keys tell you to activate the
+  // code on an account that already has the game. Real listings, both keys.
+  ['🎮 Forza Horizon 5 🔑 OREO Pagani Zonda (STEAM DLC/KEY)',
+   'https://store.steampowered.com/account/registerkey ключ активируется на аккаунтах ' +
+     'с игрой, без игры будет ошибка!', 'KEY'],
+  ['Helldivers 2 🔥【STEAM | REGION FREE】⚔️TR-117 Alpha Commander',
+   '☝ активируйте полученный код на своём steam-аккаунте с игрой helldivers 2 сразу ' +
+     'после покупки.', 'KEY'],
   // A key whose description mentions Steam Guard and accounts in passing must
   // not be dragged in by the offline-account rule.
   ['DEVIL MAY CRY 5 / STEAM KEY / RU+CIS',

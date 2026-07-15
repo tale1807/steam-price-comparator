@@ -429,8 +429,33 @@ export function classifyType(title: string): string {
  * Russian endings are spelled [а-яё], never \w: JavaScript's \w is ASCII-only,
  * so "общ\w+" matches nothing in "общим".
  */
-const ACCOUNT_DESCRIPTION_RE =
-  /((логин|login)\s*(и|and|[:/])\s*(пароль|password)|общий\s+\S*\s*аккаунт|общим\s+аккаунт|аккаунт[а-яё]*\s+(\S+\s+){0,2}общ[а-яё]+|данные\s+от\s+аккаунт|аренда\s+аккаунт|оф+лайн[\s-]*аккаунт|shared account|rent(al)? account|account rental|offline account)/;
+const ACCOUNT_DESCRIPTION_RE = new RegExp(
+  [
+    // Credentials handed over.
+    '(логин|login)\\s*(и|and|[:/])\\s*(пароль|password)',
+    'данные\\s+от\\s+аккаунт',
+    // "почта от аккаунта" — the account's own mailbox comes with it, which is
+    // only true when the account itself is the product. A key never ships one.
+    'почт[а-яё]*\\s+от\\s+аккаунт',
+    // Shared, in any case Russian declines it into: общий / общим / общему /
+    // общая. The old rule spelled out "общий" and "общим" and so missed
+    // "доступ к ОБЩЕМУ аккаунту" — Detroit: Become Human, 189 ₽, in Steam Keys.
+    'общ[а-яё]+\\s+(\\S+\\s+)?аккаунт',
+    'аккаунт[а-яё]*\\s+(\\S+\\s+){0,2}общ[а-яё]+',
+    // "учётная запись" is simply another word for "account", and sellers who
+    // use it never use the other one: "это ОБЩАЯ УЧЕТНАЯ ЗАПИСЬ steam" —
+    // Horizon Zero Dawn, 113 ₽, in Steam Keys.
+    'общ[а-яё]+\\s+учетн[а-яё]+\\s+запис',
+    'аренда\\s+аккаунт',
+    'оф+лайн[\\s-]*аккаунт',
+    // English. One word may sit between: sellers write "shared STEAM account".
+    'shared\\s+(\\S+\\s+)?account',
+    'rent(al)? account',
+    'account rental',
+    'offline account',
+  ].join('|'),
+  'i'
+);
 
 /**
  * Sold on another platform even though the title never says so. "FORZA HORIZON 5
