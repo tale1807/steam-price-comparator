@@ -10,6 +10,8 @@ import { getRegion, type Region } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import { getRubRates, formatPrice, type Rates, type Currency } from "@/lib/currency";
 import { getPriceStats, type PriceStats } from "@/lib/price-history";
+import { describeAge } from "@/lib/freshness";
+import { Sparkline } from "@/app/components/sparkline";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import Link from "next/link";
@@ -83,15 +85,18 @@ function PriceContext({
   const cheaperThanUsual = Math.round((1 - nowRub / stats.typicalRub) * 100);
 
   return (
-    <p className="text-sm text-muted-foreground mt-1">
-      {cheaperThanUsual >= 10 && (
-        <span className="text-green-500 font-medium">
-          {cheaperThanUsual}% below its usual price.{" "}
-        </span>
-      )}
-      Typically {price(stats.typicalRub)}, lowest seen {price(stats.lowestRub)}
-      <span className="text-xs"> (from {stats.samples} checks)</span>
-    </p>
+    <div className="flex items-center gap-2 mt-1">
+      <p className="text-sm text-muted-foreground">
+        {cheaperThanUsual >= 10 && (
+          <span className="text-green-500 font-medium">
+            {cheaperThanUsual}% below its usual price.{" "}
+          </span>
+        )}
+        Typically {price(stats.typicalRub)}, lowest seen {price(stats.lowestRub)}
+        <span className="text-xs"> (from {stats.samples} checks)</span>
+      </p>
+      <Sparkline points={stats.series.map((p) => p.priceRub)} className="shrink-0" />
+    </div>
   );
 }
 
@@ -212,8 +217,20 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
 
   const byType = (type: string) => offers.filter((o) => o.type === type) as OfferWithStore[];
 
+  // Offers are cached for hours, so say when we last looked rather than letting
+  // a stale price pass for a live one.
+  const checkedAt = offers.reduce<Date | null>(
+    (newest, o) => (!newest || o.lastVerifiedAt > newest ? o.lastVerifiedAt : newest),
+    null
+  );
+
   return (
     <div className="space-y-8">
+      {checkedAt && (
+        <p className="text-sm text-muted-foreground -mt-2">
+          Prices checked {describeAge(checkedAt)}.
+        </p>
+      )}
       {SECTIONS.map((s) => (
         <OfferSection
           key={s.type}

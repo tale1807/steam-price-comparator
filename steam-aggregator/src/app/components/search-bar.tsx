@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,9 @@ interface GameResult {
   headerImage: string | null;
 }
 
+const DEBOUNCE_MS = 300;
+const MIN_QUERY = 2;
+
 export function SearchBar() {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -21,23 +24,53 @@ export function SearchBar() {
   const [hasSearched, setHasSearched] = useState(false);
   const [openingAppId, setOpeningAppId] = useState<number | null>(null);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
+  // Cancels the previous request when a new keystroke supersedes it. Without
+  // this, a slow reply for "port" can land after the reply for "portal 2" and
+  // overwrite the newer results with older ones.
+  const inFlight = useRef<AbortController | null>(null);
+
+  const runSearch = useCallback(async (term: string) => {
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
 
     setIsLoading(true);
     setHasSearched(true);
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setResults(data);
-      }
+      const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, {
+        signal: controller.signal,
+      });
+      if (res.ok) setResults(await res.json());
     } catch (error) {
-      console.error("Failed to search", error);
+      // An aborted request isn't a failure — a newer one replaced it.
+      if ((error as Error)?.name !== "AbortError") console.error("Failed to search", error);
+      return; // leave isLoading to the request that superseded this one
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) setIsLoading(false);
     }
+  }, []);
+
+  // Search as you type, once typing pauses.
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < MIN_QUERY) {
+      inFlight.current?.abort();
+      setResults([]);
+      setHasSearched(false);
+      setIsLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => runSearch(term), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query, runSearch]);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
+
+  // Enter still works, and skips the debounce.
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const term = query.trim();
+    if (term.length >= MIN_QUERY) runSearch(term);
   };
 
   // A game enters our catalog only when someone opens it, so resolve the Steam
@@ -64,13 +97,14 @@ export function SearchBar() {
   return (
     <div className="w-full space-y-8">
       <div className="max-w-xl mx-auto w-full">
-        <form onSubmit={handleSearch} className="flex gap-2">
+        <form onSubmit={handleSubmit} className="flex gap-2">
           <Input
             type="text"
             placeholder="Search any Steam game (e.g. Portal 2, Elden Ring)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1"
+            autoComplete="off"
           />
           <Button type="submit" disabled={isLoading}>
             {isLoading ? "Searching..." : <Search className="w-4 h-4 mr-2" />}
@@ -111,7 +145,7 @@ export function SearchBar() {
         </div>
       )}
 
-      {results.length === 0 && !isLoading && hasSearched && query && (
+      {results.length === 0 && !isLoading && hasSearched && query.trim().length >= MIN_QUERY && (
         <div className="text-center text-muted-foreground mt-10">
           No games found on Steam for &quot;{query}&quot;. Try a different title.
         </div>
