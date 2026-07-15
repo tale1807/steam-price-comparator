@@ -14,6 +14,7 @@ import { describeAge } from "@/lib/freshness";
 import { Sparkline } from "@/app/components/sparkline";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
+import { dlcNamesWithin } from "@/lib/dlc-catalog";
 import Link from "next/link";
 import { Metadata } from "next";
 import type { Game } from "@prisma/client";
@@ -188,6 +189,28 @@ function OffersSkeleton() {
   );
 }
 
+/** How long a first visit waits for a game's DLC list before giving up on it. */
+const DLC_WAIT_MS = 15_000;
+
+/**
+ * Shown when we can't yet tell this game's DLC from the game itself, which is
+ * only possible on a game nobody has opened before. Withholding the comparison
+ * is the deliberate choice: an unfiltered list sells add-ons as the base game,
+ * and a missing price is a better failure than a wrong one.
+ */
+function VerifyingDlc() {
+  return (
+    <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
+      <p className="font-medium text-foreground">Checking this game&apos;s add-ons…</p>
+      <p className="mt-2 text-sm">
+        We&apos;re asking Steam which listings are DLC rather than the game itself, so we
+        don&apos;t show you an add-on at the price of the full game. This only happens the
+        first time someone looks a game up. Refresh in a moment.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Async server component: scrapes live prices on demand (cached), then renders
  * the comparison. Wrapped in <Suspense> so the page header shows instantly and
@@ -203,7 +226,15 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
     );
   }
 
-  await ensureFreshOffers(game);
+  // Nothing may be shown until we know which listings are this game's DLC.
+  // Without the list, "Factorio: Space Age" reads as a Factorio key at four
+  // times the price of the real one. A game we already know about answers
+  // instantly; a freshly-searched one is fetched here, bounded, because the
+  // median game has 1 DLC but the worst has 200 (see dlc-catalog.ts).
+  const dlc = await dlcNamesWithin(game, DLC_WAIT_MS);
+  if (!dlc.ready) return <VerifyingDlc />;
+
+  await ensureFreshOffers(game, dlc.names);
   const [offers, rates, stats] = await Promise.all([
     prisma.offer.findMany({
       where: { gameId: game.id, isAvailable: true, store: { name: { in: region.stores } } },

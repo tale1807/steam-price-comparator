@@ -1,7 +1,6 @@
 import type { Game } from '@prisma/client';
 import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
-import { parseDlcNames } from './dlc-names';
 import { getRubRates } from './currency';
 import { offerPriceFields, recordPriceHistory, retireMissingOffers } from './offers';
 
@@ -73,7 +72,7 @@ export async function ensureEnriched(game: Game): Promise<Game> {
  * cached offers are missing or older than the TTL. Keeps repeat visits instant
  * while the first visit (or a stale one) refreshes from the stores.
  */
-export async function ensureFreshOffers(game: Game): Promise<void> {
+export async function ensureFreshOffers(game: Game, dlcNames: string[]): Promise<void> {
   const newest = await prisma.offer.findFirst({
     where: { gameId: game.id },
     orderBy: { lastVerifiedAt: 'desc' },
@@ -84,10 +83,14 @@ export async function ensureFreshOffers(game: Game): Promise<void> {
   const stores = await prisma.store.findMany();
   const storeId = new Map(stores.map((s) => [s.name, s.id]));
 
+  // `dlcNames` is passed in rather than read off `game` because the caller has
+  // to establish that we actually know the list first. Reading `game.dlcNames`
+  // here would turn "not fetched yet" into an empty list, which the filter
+  // reads as "this game has no DLC" — see dlc-catalog.ts.
   const perStore = await scrapeGameOffers({
     title: game.title,
     steamAppId: game.steamAppId,
-    dlcNames: parseDlcNames(game.dlcNames),
+    dlcNames,
   });
   const rates = await getRubRates();
   for (const { storeName, offers, ok } of perStore) {
