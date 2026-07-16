@@ -109,6 +109,11 @@ const relevance: [string, string, boolean][] = [
   ['Path of Exile 2 Divine Orb Divine Orbs', 'Path of Exile 2', false],
   ['LAST EPOCH ЗОЛОТО', 'Last Epoch', false],
   ['Hogwarts Legacy + МНОГО ИГР ОПИСАНИЕ', 'Hogwarts Legacy', false],
+  // Battlefield Coins, sold in stacks — currency, not the game.
+  ['Battlefield 2042 • BFC 500-13000 • EA/STEAM', 'Battlefield™ 2042', false],
+  ['・Battlefield 2042 - BFC・PC/ПК・500/1100/2400/5000/13000・STEAM・', 'Battlefield™ 2042', false],
+  // A cosmetic outfit code, not the game — led Fall Guys' keys at 420 ₽.
+  ['FALL GUYS Purple Hipster Costume CODE GLOBAL IN-GAME', 'Fall Guys', false],
   ['Path of Exile 2 | Steam | Global', 'Path of Exile 2', true],
   ['Last Epoch Steam Key RU', 'Last Epoch', true],
   ['Hogwarts Legacy (Steam Gift RU)', 'Hogwarts Legacy', true],
@@ -175,6 +180,12 @@ const types: [string, string][] = [
   ['Grand Theft Auto V Enhanced+Legacy+Online ROW AUTO', 'KEY'],
   ['Grand Theft Auto V Enhanced Online (Ключ) Все регионы', 'KEY'],
   ['🔥Grand Theft Auto V Enhanced + Legacy + Online {Steam Gift/RU/All Countries} + Gift', 'GIFT'],
+  // "Смена данных"/"data change"/"full access" — you get the login and change
+  // its email, which only makes sense for an account, not a key.
+  ['ARK: Survival Evolved | Смена Данных', 'ACCOUNT'],
+  ['Half-Life 2: Deathmatch 🔫 Data Change 👑 Full Access', 'ACCOUNT'],
+  ['Human: Fall Flat | Смена Данных', 'ACCOUNT'],
+  ['Horizon Zero Dawn Complete Edition 🦖DataChange🌎Online', 'ACCOUNT'],
   // Plain cases.
   ['Portal 2 (Steam Gift RU)', 'GIFT'],
   ['Portal 2 ✅ STEAM KEY GLOBAL', 'KEY'],
@@ -439,6 +450,14 @@ const regions: [string, string][] = [
   ['EA SPORTS FC™ 25 | STEAM GIFT China - Китай', 'CN'],
   ['Terraria - STEAM Gift 🚚Instant delivery🚚 (For Turkey)', 'TR'],
   ['CIS (NO RU) | HELLDIVERS 2 Steam Key', 'BY,KZ,UA'],
+
+  // Belarus carved out alongside Russia — "кроме РФ+РБ" excludes both, so BY
+  // must drop out of the CIS list too, not just RU.
+  ['God of War (steam ключ, СНГ, кроме РФ+РБ) + ПОДАРОК', 'KZ,UA'],
+  ['Hogwarts Legacy (Выбор Издания) | Steam Ключ СНГ (КРОМЕ РФ,РБ)', 'KZ,UA'],
+  ['Marvel’s Spider-Man Remastered (steam ключ, СНГ, кроме РФ+РБ)', 'KZ,UA'],
+  // …but "кроме РФ" alone must not touch Belarus.
+  ['Fallout 4 Steam Ключ СНГ кроме РФ', 'BY,KZ,UA'],
 
   // Global, in every spelling sellers use. The old rule only knew "worldwide",
   // so these were filed as Russian.

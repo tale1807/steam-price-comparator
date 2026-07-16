@@ -36,6 +36,12 @@ const NON_GAME_MARKERS = [
   // for New World they head the ranking — "New World: Aeternum ⚔️【TWITCH
   // DROPS】🏺680+ REWARDS • SKINS • ITEMS".
   'twitch',
+  // A cosmetic outfit code, not the game — "FALL GUYS Purple Hipster Costume
+  // CODE GLOBAL IN-GAME" led Fall Guys' keys.
+  'costume',
+  // Battlefield Coins, sold in stacks ("BFC 500-13000") — in-game currency
+  // priced like a cheap key.
+  'bfc',
 ];
 
 // Add-on / expansion indicators…
@@ -616,8 +622,14 @@ function bundleIncludesBase(listingTitle: string, norm: string): boolean {
 }
 
 // "accaunt"/"akkaunt" are common misspellings on RU marketplaces.
+//
+// "смена данных"/"data change" and "full access" are account tells that don't
+// say the word "account": you are handed the login and change its email/data,
+// which only makes sense for an account, never a key. "ARK: Survival Evolved |
+// Смена Данных" and "Half-Life 2: Deathmatch 🔫 Data Change 👑 Full Access" sat
+// in Steam Keys because nothing else in the title named an account.
 const ACCOUNT_RE =
-  /(account|accaunt|akkaunt|аккаунт|аккаунтом|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|общий доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт)/;
+  /(account|accaunt|akkaunt|аккаунт|аккаунтом|акк\.|акк |rent|аренда|rental|offline|оффлайн|gfn|geforce now|полный доступ|full\s+access|общий доступ|общий аккаунт|shared|доступ к аккаунт|на ваш аккаунт|смена\s+данных|смена\s+почты|data\s*change)/;
 const GIFT_RE = /(gift|гифт|подарок)/;
 
 /**
@@ -787,6 +799,17 @@ const CIS_CODES = ['RU', 'BY', 'KZ', 'UA'];
 const EXCLUDES_RU_RE =
   /(no\s*ru\b|without\s+ru\b|except\s+ru|кроме\s+(рф|росси)|без\s+(рф|росси)|не\s+для\s+(рф|росси)|исключая\s+(рф|росси)|ru\s*-\s*no|нет\s+рф)/i;
 
+/**
+ * Belarus carved out alongside Russia. Sellers pair the two — "СНГ, кроме
+ * РФ+РБ", "(КРОМЕ РФ,РБ)" — because the same distributor blocks both, so a CIS
+ * listing that names РБ in a carve-out doesn't cover Belarus. Kept separate from
+ * the RU carve-out so "кроме РФ" alone never touches BY. Runs on normalized
+ * text, where "РФ+РБ" is already "рф рб", hence РБ within a few words of the
+ * exclusion verb rather than glued to it.
+ */
+const EXCLUDES_BY_RE =
+  /(no\s*by\b|without\s+by\b|(кроме|без|не\s+для|исключая)(\s+\S+){0,3}\s+(рб(?![а-яё])|белорус|беларус))/i;
+
 /** A listing whose title says nothing about where it works. */
 export const REGION_UNKNOWN = 'UNKNOWN';
 
@@ -816,6 +839,8 @@ export function classifyRegion(title: string): string {
   // An explicit carve-out beats any list that would otherwise include Russia.
   const excludesRu = EXCLUDES_RU_RE.test(s);
   if (excludesRu) codes.delete('RU');
+  // Belarus is carved out the same way, usually in the same breath as Russia.
+  if (EXCLUDES_BY_RE.test(s)) codes.delete('BY');
 
   // "Global" wins only when nothing narrows it: "Steam Gift RU / World" is a
   // seller listing both, but "CIS (NO RU) / Region Free" is a carve-out and the
