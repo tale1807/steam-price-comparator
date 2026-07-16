@@ -10,6 +10,7 @@
  */
 import {
   isRelevant,
+  isSteamListing,
   classifyType,
   classifyTypeWithDescription,
   isSteamListingWithDescription,
@@ -340,9 +341,10 @@ const multiGame: [string, string, string[], boolean][] = [
   ['BLACK MYTH WUKONG + ELDEN RING 🟢STEAM - NO QUEUE', 'Black Myth: Wukong', CATALOG, false],
   ['Shared account BLACK MYTH:WUKONG + ELDEN RING (ALL DLC)', 'ELDEN RING', CATALOG, false],
 
-  // A franchise sibling's fuller name is not a second game: "Counter-Strike:
-  // Source" merely contains "Counter-Strike", so the listing names one game.
-  ['Counter-Strike: Source | Steam Gift | Автодоставка', 'Counter-Strike', CATALOG, true],
+  // "Counter-Strike: Source" is not a two-game *bundle* — it names one game —
+  // but it is a more specific product than "Counter-Strike", so rule 2c rejects
+  // it (see the `variants` suite). Not a bundle, still not the base game.
+  ['Counter-Strike: Source | Steam Gift | Автодоставка', 'Counter-Strike', CATALOG, false],
   // An edition named after a crossover is not a bundle of that other game.
   ['Dead by Daylight - Silent Hill Edition', 'Dead by Daylight', CATALOG, true],
   // Bonuses and regions after a "+" are not a second game.
@@ -352,6 +354,54 @@ const multiGame: [string, string, string[], boolean][] = [
   ['Portal 1 + Portal 2 / Steam', 'Portal 2', CATALOG, true],
   // Without the catalog the rule can't fire — the game still passes.
   ['👑 BALDUR\'S GATE 3 🎀 +ELDEN RING💠', "Baldur's Gate 3", [], true],
+];
+
+// ── A more specific product sharing the game's name ─────────────────────────
+// A sequel or expansion that carries the whole base name reads as the base game
+// to rules 1–2, but it's a separate Steam app priced nothing like it. Rule 2
+// catches a differing number ("Mafia III"); this catches a differing word.
+// Some of these are tracked catalog games (Counter-Strike: Source), some are
+// known follow-ons the catalog doesn't carry yet (Nightreign, Ragnarök, Alyx).
+const VARIANT_CATALOG = [
+  'Counter-Strike', 'Counter-Strike: Source', 'Counter-Strike: Condition Zero',
+  'Half-Life', 'Half-Life 2', 'Half-Life 2: Deathmatch', 'The Forest',
+  'Sons Of The Forest', 'ELDEN RING', 'God of War',
+];
+const variants: [string, string, string[], boolean][] = [
+  // Tracked catalog game out-specifies the base — reject the specific one.
+  ['Counter-Strike: Source · Steam · Регион на выбор!', 'Counter-Strike', VARIANT_CATALOG, false],
+  ['Counter-Strike: Condition Zero (Steam Gift RU)', 'Counter-Strike', VARIANT_CATALOG, false],
+  ['Half-Life 2: Deathmatch [SteamGift/Region Free]', 'Half-Life 2', VARIANT_CATALOG, false],
+  ['The Forest + Sons Of The Forest + ПОДАРОК', 'The Forest', VARIANT_CATALOG, false],
+  // Known follow-on not in the catalog — KNOWN_VARIANTS covers it.
+  ['ELDEN RING NIGHTREIGN: The Forsaken Hollows 🔑Steam key', 'ELDEN RING', VARIANT_CATALOG, false],
+  ['ELDEN RING NIGHTREIGN 🔑 Steam Key 0% RU+CIS', 'ELDEN RING', VARIANT_CATALOG, false],
+  ['God of War Ragnarök (Steam key | CIS without RU)', 'God of War', VARIANT_CATALOG, false],
+  ['God of War Ragnarok/Deluxe (Steam) 🔵 CIS-KZ-UA', 'God of War', VARIANT_CATALOG, false],
+  ['Half-Life: Alyx 💎 STEAM GIFT RU', 'Half-Life', VARIANT_CATALOG, false],
+
+  // The base game's own listings must survive — they lack the extra word.
+  ['Counter-Strike (Steam Gift RU)', 'Counter-Strike', VARIANT_CATALOG, true],
+  ['Half-Life 2 STEAM KEY GLOBAL', 'Half-Life 2', VARIANT_CATALOG, true],
+  ['ELDEN RING: DELUXE EDITION 🌍GLOBAL', 'ELDEN RING', VARIANT_CATALOG, true],
+  ['God of War (Steam Gift RU) AUTO', 'God of War', VARIANT_CATALOG, true],
+  // The specific game's own page keeps its own listings: nothing in the catalog
+  // out-specifies "Counter-Strike: Source", so it survives on its own page.
+  ['Counter-Strike: Source | Steam Gift | Автодоставка', 'Counter-Strike: Source', VARIANT_CATALOG, true],
+  // Without the catalog and off the known list, nothing to out-specify against.
+  ['Counter-Strike: Source · Steam', 'Counter-Strike', [], true],
+];
+
+// Payday cosmetics and Epic listings that used to lead the ranking.
+const paydayLeaks: [string, string, boolean][] = [
+  // A mask is a cosmetic DLC; PAYDAY 2 has more DLC than Steam's list returns,
+  // so the word has to catch it. This one led Steam Keys at 9 ₽.
+  ['PAYDAY 2:F*ck Cancer - Big Mike Mask (STEAM KEY/GLOBAL)', 'PAYDAY 2', false],
+  ['PAYDAY 2 Lycanwulf and The One Below Mask steam key💳0%', 'PAYDAY 2', false],
+  // Epic Games Store, not Steam.
+  ['PayDay 2 (EGS)', 'PAYDAY 2', false],
+  // The base game itself stays.
+  ['PAYDAY 2 · Steam · Регион на выбор!', 'PAYDAY 2', true],
 ];
 
 // ── GGSel's own category (its `search_title`) ───────────────────────────────
@@ -466,6 +516,15 @@ console.log('two-game bundles…');
 for (const [listing, game, others, want] of multiGame) {
   check('isRelevant+catalog', isRelevant(listing, game, [], others), want, `[${game}] ${listing}`);
 }
+console.log('more-specific variants…');
+for (const [listing, game, others, want] of variants) {
+  check('isRelevant+variant', isRelevant(listing, game, [], others), want, `[${game}] ${listing}`);
+}
+console.log('payday cosmetics / epic…');
+for (const [listing, game, want] of paydayLeaks) {
+  // Mirror the scrapers: a listing must be a Steam listing AND relevant.
+  check('payday', isSteamListing(listing) && isRelevant(listing, game), want, listing);
+}
 console.log('type from title…');
 for (const [listing, want] of types) {
   check('classifyType', classifyType(listing), want, listing);
@@ -483,6 +542,8 @@ const total =
   relevance.length +
   namedDlc.length +
   multiGame.length +
+  variants.length +
+  paydayLeaks.length +
   types.length +
   descriptions.length +
   platforms.length +

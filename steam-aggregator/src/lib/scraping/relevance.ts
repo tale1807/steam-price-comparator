@@ -10,7 +10,7 @@
 // Listing is for a non-Steam-PC platform.
 const NON_STEAM_MARKERS = [
   'xbox', 'ps3', 'ps4', 'ps5', 'playstation', 'psn', 'ps4/ps5', 'ps4|ps5',
-  'gog', 'epic games', 'epic key', 'origin', 'uplay', 'ubisoft connect',
+  'gog', 'epic games', 'epic key', 'egs', 'origin', 'uplay', 'ubisoft connect',
   'nintendo', 'switch', 'rockstar', 'ea app', 'battle.net', 'battlenet',
 ];
 
@@ -47,6 +47,11 @@ const DLC_MARKERS = [
   // it without "Hellraiser Chapter" among them — a chapter whose licence lapsed
   // is delisted, but resellers still sell the key. It led Steam Keys at 369 ₽.
   'chapter', 'глава',
+  // A cosmetic mask. PAYDAY 2 alone has ~100 DLC — more than Steam's list
+  // returns (it caps at 64) — so its masks aren't all catalogued, and one led
+  // PAYDAY 2's Steam Keys at 9 ₽ against a ~184 ₽ game. No game we track is
+  // named for a mask, so the word is safe to reject on.
+  'mask', 'маска',
 ];
 
 /**
@@ -381,6 +386,14 @@ export function isRelevant(
   // 2b. Reject a named add-on that reads like the base game.
   if (isNamedDlc(norm, gameTitle, dlcNames)) return false;
 
+  // 2c. Reject a listing that is really a *more specific* product sharing this
+  //     game's name — a standalone sequel or expansion. "Counter-Strike:
+  //     Source" and "ELDEN RING NIGHTREIGN" both contain the base game's whole
+  //     name, so rules 1–2 pass them, yet they are separate Steam apps priced
+  //     nothing like the base. Rule 2 only catches a differing *number*
+  //     ("Mafia III"); this catches a differing *word*.
+  if (matchesMoreSpecificTitle(listingTitle, gameTitle, otherGameTitles)) return false;
+
   // 3. Reject non-game products (currency, boosting, gift cards, …).
   if (NON_GAME_MARKERS.some((m) => hasMarker(norm, m))) return false;
 
@@ -517,6 +530,60 @@ function firstTokenRun(hay: string[], needle: string[]): [number, number] | null
     if (ok) return [i, i + needle.length];
   }
   return null;
+}
+
+// Standalone games that share a tracked game's whole name and would otherwise
+// pass as it. They are separate Steam apps — a sequel or a spin-off, not an
+// edition — so a listing that names one in full belongs to it, not the base.
+//
+// This is a hand-kept supplement to the catalog: the base games are tracked but
+// these follow-ons are not, so there is no catalog row to out-specify the base
+// (which is how "Counter-Strike: Source" is caught). The right long-term fix is
+// to track them as their own games; until then, naming them here stops them
+// heading the base game's ranking. Both spellings of "Ragnarök" are listed
+// because `normalize` turns "ö" into a break, splitting the word differently.
+const KNOWN_VARIANTS = [
+  'Elden Ring Nightreign',
+  'Hollow Knight Silksong',
+  'Half-Life Alyx',
+  'God of War Ragnarok',
+  'God of War Ragnarök',
+];
+
+/**
+ * Is the listing really a more specific product than the game we're matching —
+ * a sequel or expansion that carries the base game's whole name?
+ *
+ * The test is out-specification: some *other* title we know (another catalog
+ * game, or a known follow-on) has all of this game's significant tokens **and
+ * more**, and the listing spells that longer title out in full. "Counter-Strike:
+ * Source" out-specifies "Counter-Strike"; "ELDEN RING NIGHTREIGN" out-specifies
+ * "ELDEN RING". A plain "Counter-Strike" listing can't match "…: Source" — it
+ * lacks the extra word — so the base game's own listings are untouched.
+ *
+ * Reuses `otherGameTitles` (the catalog), already passed for the two-game-bundle
+ * rule; without it only KNOWN_VARIANTS applies, degrading like every other rule.
+ */
+function matchesMoreSpecificTitle(
+  listingTitle: string,
+  gameTitle: string,
+  otherGameTitles: string[]
+): boolean {
+  const mine = titleTokens(gameTitle);
+  if (mine.length === 0) return false;
+  const listing = new Set(titleTokens(listingTitle));
+
+  for (const candidate of [...otherGameTitles, ...KNOWN_VARIANTS]) {
+    const cand = titleTokens(candidate);
+    // Must be strictly more specific: every token of this game, plus at least
+    // one more. (Equal-length titles are a different game, not a more specific
+    // one, and are handled by the name/number rules above.)
+    if (cand.length <= mine.length) continue;
+    if (!mine.every((t) => cand.includes(t))) continue;
+    // …and the listing must actually name that longer title in full.
+    if (cand.every((t) => listing.has(t))) return true;
+  }
+  return false;
 }
 
 // A bundle's own name says it carries everything; these are the words for it.
