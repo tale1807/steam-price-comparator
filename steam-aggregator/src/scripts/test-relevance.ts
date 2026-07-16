@@ -360,12 +360,14 @@ const multiGame: [string, string, string[], boolean][] = [
 // A sequel or expansion that carries the whole base name reads as the base game
 // to rules 1–2, but it's a separate Steam app priced nothing like it. Rule 2
 // catches a differing number ("Mafia III"); this catches a differing word.
-// Some of these are tracked catalog games (Counter-Strike: Source), some are
-// known follow-ons the catalog doesn't carry yet (Nightreign, Ragnarök, Alyx).
+// Every out-specifying title here is a tracked catalog game — the follow-ons
+// (Nightreign, Silksong, Alyx, Ragnarök) are now discovered like any other, so
+// the catalog does the work a hand-kept list used to.
 const VARIANT_CATALOG = [
   'Counter-Strike', 'Counter-Strike: Source', 'Counter-Strike: Condition Zero',
-  'Half-Life', 'Half-Life 2', 'Half-Life 2: Deathmatch', 'The Forest',
-  'Sons Of The Forest', 'ELDEN RING', 'God of War',
+  'Half-Life', 'Half-Life 2', 'Half-Life 2: Deathmatch', 'Half-Life: Alyx',
+  'The Forest', 'Sons Of The Forest', 'ELDEN RING', 'ELDEN RING NIGHTREIGN',
+  'God of War', 'God of War Ragnarök',
 ];
 const variants: [string, string, string[], boolean][] = [
   // Tracked catalog game out-specifies the base — reject the specific one.
@@ -373,9 +375,11 @@ const variants: [string, string, string[], boolean][] = [
   ['Counter-Strike: Condition Zero (Steam Gift RU)', 'Counter-Strike', VARIANT_CATALOG, false],
   ['Half-Life 2: Deathmatch [SteamGift/Region Free]', 'Half-Life 2', VARIANT_CATALOG, false],
   ['The Forest + Sons Of The Forest + ПОДАРОК', 'The Forest', VARIANT_CATALOG, false],
-  // Known follow-on not in the catalog — KNOWN_VARIANTS covers it.
+  // Follow-ons now carry their own catalog rows; the catalog out-specifies.
   ['ELDEN RING NIGHTREIGN: The Forsaken Hollows 🔑Steam key', 'ELDEN RING', VARIANT_CATALOG, false],
   ['ELDEN RING NIGHTREIGN 🔑 Steam Key 0% RU+CIS', 'ELDEN RING', VARIANT_CATALOG, false],
+  // Both spellings resolve to the same tokens now that diacritics fold, so the
+  // catalog's "Ragnarök" out-specifies a listing typed "Ragnarok" too.
   ['God of War Ragnarök (Steam key | CIS without RU)', 'God of War', VARIANT_CATALOG, false],
   ['God of War Ragnarok/Deluxe (Steam) 🔵 CIS-KZ-UA', 'God of War', VARIANT_CATALOG, false],
   ['Half-Life: Alyx 💎 STEAM GIFT RU', 'Half-Life', VARIANT_CATALOG, false],
@@ -388,7 +392,8 @@ const variants: [string, string, string[], boolean][] = [
   // The specific game's own page keeps its own listings: nothing in the catalog
   // out-specifies "Counter-Strike: Source", so it survives on its own page.
   ['Counter-Strike: Source | Steam Gift | Автодоставка', 'Counter-Strike: Source', VARIANT_CATALOG, true],
-  // Without the catalog and off the known list, nothing to out-specify against.
+  // Without the catalog there's nothing to out-specify against, so the rule
+  // can't fire — it degrades to a pass like every other catalog-backed rule.
   ['Counter-Strike: Source · Steam', 'Counter-Strike', [], true],
 ];
 
