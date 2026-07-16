@@ -404,7 +404,44 @@ export function isRelevant(
   // never match.
   if (UPGRADE_MARKERS.some((m) => hasMarker(norm, m)) && !isBaseIncluded(norm)) return false;
 
+  // 4c. Reject a bundle of add-ons. A Steam bundle is a storefront product with
+  // its own id, so it never appears in the game's `dlc` array and rule 2b is
+  // blind to it: "Cities: Skylines - Downtown Bundle" took Best at 395 ₽ over
+  // the 445 ₽ game. Nor does rule 4 see it — a bundle names no edition, so
+  // there is nothing for FULL_GAME_MARKERS to rescue and nothing to reject.
+  //
+  // But "bundle" alone can't be banned: some bundles do ship the base game
+  // (Stellaris' "Ultimate Bundle", "Left 4 Dead 2 + 1 Bundle"), and those are
+  // honest listings. Only the two ways a title says so are trusted.
+  if (hasMarker(norm, 'bundle') && !bundleIncludesBase(listingTitle, norm)) return false;
+
   return true;
+}
+
+// A bundle's own name says it carries everything; these are the words for it.
+// Kept apart from BASE_INCLUDED_MARKERS because that list also guards rule 4b,
+// where a bare "ultimate" must keep rescuing nothing — an "Ultimate Edition
+// Upgrade" is still an upgrade.
+const WHOLE_BUNDLE_MARKERS = [
+  'ultimate', 'anthology', 'complete', 'goty', 'game of the year', 'all dlc',
+  'все dlc', 'полное издание', 'everything', 'все части', 'все дополнения',
+];
+
+/**
+ * Does this bundle ship the base game?
+ *
+ * Two tells, and only two. The bundle names itself complete ("Stellaris:
+ * Ultimate Bundle"), or the title adds the extras to the game with an explicit
+ * operator ("Left 4 Dead 2 + 1 Bundle", "Cyberpunk 2077 & Phantom Liberty
+ * Bundle") — which has to be read off the raw title, since `normalize` strips
+ * punctuation to spaces and would eat the operator that carries the meaning.
+ *
+ * "and" is deliberately not an operator here: it joins two add-ons at least as
+ * often as it adds one to a game ("Beyond Earth and Starships bundle").
+ */
+function bundleIncludesBase(listingTitle: string, norm: string): boolean {
+  if (WHOLE_BUNDLE_MARKERS.some((m) => hasMarker(norm, m))) return true;
+  return /[+&]/.test(listingTitle);
 }
 
 // "accaunt"/"akkaunt" are common misspellings on RU marketplaces.

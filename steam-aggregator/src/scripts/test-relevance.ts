@@ -142,6 +142,23 @@ const relevance: [string, string, boolean][] = [
   // …and the full editions those words must not eat.
   ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', true],
   ['DayZ Deluxe Edition', 'DayZ', true],
+
+  // A bundle of add-ons. Steam bundles carry their own id and never appear in
+  // a game's DLC list, so only the word "bundle" gives them away. This one led
+  // Cities: Skylines at 395 ₽, ahead of the 445 ₽ game.
+  ['Cities: Skylines - Downtown Bundle', 'Cities: Skylines', false],
+  ['Cities: Skylines: Downtown to Countryside Bundle', 'Cities: Skylines', false],
+  ['Cities: Skylines - Shops of Shibuya Bundle', 'Cities: Skylines', false],
+  ['Cities: Skylines - Mountain Village Bundle', 'Cities: Skylines', false],
+  ['Euro Truck Simulator 2 Cargo Bundle', 'Euro Truck Simulator 2', false],
+  ['Dead by Daylight - Resident Evil: Collaboration Bundle', 'Dead by Daylight', false],
+
+  // …and the bundles that really do ship the game, which the rule must keep.
+  // One says so in its name, the others add the extras to the game with an
+  // operator that `normalize` would strip — so the raw title has to be read.
+  ['Stellaris: Ultimate Bundle - Steam account offline💳', 'Stellaris', true],
+  ['✅Left 4 Dead 2 + 1 Bundle✔️Steam⭐Rent⭐Online✔️GFN🌎', 'Left 4 Dead 2', true],
+  ['✅ Cyberpunk 2077 & Phantom Liberty Bundle Steam Account', 'Cyberpunk 2077', true],
 ];
 
 // ── KEY / GIFT / ACCOUNT from the title ─────────────────────────────────────
