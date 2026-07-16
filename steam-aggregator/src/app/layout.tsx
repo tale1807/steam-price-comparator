@@ -3,14 +3,18 @@ import { Inter } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
 import { getRegion, listRegions } from "@/lib/region";
+import { getLocale, listLocales, t } from "@/lib/i18n";
 import { RegionSwitcher } from "./components/region-switcher";
+import { LanguageSwitcher } from "./components/language-switcher";
 
-const inter = Inter({ subsets: ["latin"] });
+// Cyrillic is not in the default Inter subset — without it the browser silently
+// falls back to a system font for every Russian word on the page.
+const inter = Inter({ subsets: ["latin", "cyrillic"] });
 
-export const metadata: Metadata = {
-  title: "Steam Game Prices RU",
-  description: "Aggregator for comparing Steam game prices across RU and CIS regions.",
-};
+export function generateMetadata(): Metadata {
+  const m = t();
+  return { title: m.home.metaTitle, description: m.home.metaDescription };
+}
 
 export default function RootLayout({
   children,
@@ -18,31 +22,49 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const region = getRegion();
-  const regions = listRegions().map(({ code, label, flag }) => ({ code, label, flag }));
+  const locale = getLocale();
+  const m = t();
+  // Region names are shown in the reader's language: "Россия", not "Russia".
+  const regions = listRegions().map(({ code, flag }) => ({
+    code,
+    flag,
+    label: m.regions[code] ?? code,
+  }));
 
   return (
-    <html lang="en" className="dark">
+    <html lang={locale} className="dark">
       <body className={`${inter.className} min-h-screen bg-background text-foreground`}>
         <div className="flex flex-col min-h-screen">
-          <header className="border-b px-6 py-4 flex items-center justify-between">
+          <header className="border-b px-6 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-6">
               <Link href="/" className="font-bold text-xl tracking-tight">
-                SteamPrices<span className="text-primary">RU</span>
+                Steam<span className="text-primary">Prices</span>
               </Link>
               <Link
                 href="/games"
                 className="text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
-                All games
+                {m.nav.allGames}
               </Link>
             </div>
-            <RegionSwitcher regions={regions} current={region.code} />
+            <div className="flex items-center gap-3">
+              <LanguageSwitcher
+                locales={listLocales()}
+                current={locale}
+                label={m.header.language}
+                ariaLabel={m.header.languageAria}
+              />
+              <RegionSwitcher
+                regions={regions}
+                current={region.code}
+                label={m.header.region}
+                ariaLabel={m.header.regionAria}
+              />
+            </div>
           </header>
-          <main className="flex-1 max-w-5xl mx-auto w-full p-6">
-            {children}
-          </main>
+          <main className="flex-1 max-w-5xl mx-auto w-full p-6">{children}</main>
           <footer className="border-t px-6 py-4 text-center text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} SteamPricesRU - MVP
+            {m.footer(new Date().getFullYear())}
           </footer>
         </div>
       </body>

@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { Metadata } from "next";
+import { t, regionName } from "@/lib/i18n";
 
-export const metadata: Metadata = {
-  title: "All Games - SteamPricesRU",
-  description: "Browse every game we track, with the cheapest reseller price in your region.",
-};
+export function generateMetadata(): Metadata {
+  const m = t();
+  return { title: m.allGames.metaTitle, description: m.allGames.metaDescription };
+}
 
 const PER_PAGE = 24;
 
@@ -27,6 +28,8 @@ export default async function GamesPage({
   searchParams: { q?: string; page?: string };
 }) {
   const region = getRegion();
+  const m = t();
+  const rName = regionName(region);
   const q = searchParams.q?.trim() ?? "";
   const page = Math.max(1, Number(searchParams.page) || 1);
 
@@ -76,21 +79,19 @@ export default async function GamesPage({
   return (
     <div className="space-y-8 mt-6">
       <div className="space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight">All Games</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{m.allGames.heading}</h1>
         <p className="text-muted-foreground">
-          {total} {total === 1 ? "game" : "games"} tracked, priced for {region.flag} {region.label}.
-          &ldquo;To own&rdquo; is the cheapest key or gift; renting an account is cheaper but only
-          gives you temporary access to a shared account. Can&apos;t find a game?{" "}
+          {m.allGames.blurb(total, rName)} {m.allGames.cantFind}{" "}
           <Link href="/" className="underline underline-offset-4 hover:text-foreground">
-            Search any Steam game
+            {m.allGames.searchAny}
           </Link>{" "}
-          and we&apos;ll add it.
+          {m.allGames.andWeAdd}
         </p>
       </div>
 
       <form action="/games" className="flex gap-2 max-w-md">
-        <Input name="q" defaultValue={q} placeholder="Filter tracked games..." className="flex-1" />
-        <Button type="submit">Filter</Button>
+        <Input name="q" defaultValue={q} placeholder={m.allGames.filterPlaceholder} className="flex-1" />
+        <Button type="submit">{m.allGames.filterButton}</Button>
       </form>
 
       {games.length === 0 ? (
@@ -104,7 +105,7 @@ export default async function GamesPage({
               to add it.
             </>
           ) : (
-            "No games tracked yet."
+            m.allGames.none
           )}
         </div>
       ) : (
@@ -131,19 +132,21 @@ export default async function GamesPage({
                       {own != null ? (
                         <div>
                           <span className="font-semibold text-green-500">
-                            from {formatPrice(own.amount, own.currency, region.currency, rates)}
+                            {m.allGames.toOwn(
+                              formatPrice(own.amount, own.currency, region.currency, rates)
+                            )}
                           </span>
-                          <span className="text-muted-foreground"> to own</span>
                         </div>
                       ) : rent == null ? (
-                        <div className="text-muted-foreground">No prices yet</div>
+                        <div className="text-muted-foreground">{m.allGames.noPrices}</div>
                       ) : (
-                        <div className="text-muted-foreground">No keys or gifts</div>
+                        <div className="text-muted-foreground">{m.allGames.noKeysOrGifts}</div>
                       )}
                       {rent != null && (
                         <div className="text-muted-foreground">
-                          or rent an account from{" "}
-                          {formatPrice(rent.amount, rent.currency, region.currency, rates)}
+                          {m.allGames.orRent(
+                            formatPrice(rent.amount, rent.currency, region.currency, rates)
+                          )}
                         </div>
                       )}
                     </div>
@@ -159,23 +162,23 @@ export default async function GamesPage({
         <div className="flex items-center justify-center gap-4 pt-4">
           {page > 1 ? (
             <Button asChild variant="outline">
-              <Link href={pageHref(q, page - 1)}>Previous</Link>
+              <Link href={pageHref(q, page - 1)}>{m.allGames.previous}</Link>
             </Button>
           ) : (
             <Button variant="outline" disabled>
-              Previous
+              {m.allGames.previous}
             </Button>
           )}
           <span className="text-sm text-muted-foreground">
-            Page {page} of {totalPages}
+            {m.allGames.pageOf(page, totalPages)}
           </span>
           {page < totalPages ? (
             <Button asChild variant="outline">
-              <Link href={pageHref(q, page + 1)}>Next</Link>
+              <Link href={pageHref(q, page + 1)}>{m.allGames.next}</Link>
             </Button>
           ) : (
             <Button variant="outline" disabled>
-              Next
+              {m.allGames.next}
             </Button>
           )}
         </div>

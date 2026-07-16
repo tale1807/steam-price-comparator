@@ -4,19 +4,21 @@ import { getRegion } from "@/lib/region";
 import { getRubRates, formatPrice, convert } from "@/lib/currency";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import { regionCovers, REGION_UNKNOWN } from "@/lib/scraping/relevance";
+import { t, regionName } from "@/lib/i18n";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "Steam Game Prices RU - Find the Best Deals",
-  description:
-    "Compare Steam keys, gifts and account rentals across Plati, Steambuy, Steampay and GGSel — plus the official Steam price for your region.",
-};
+export function generateMetadata(): Metadata {
+  const m = t();
+  return { title: m.home.metaTitle, description: m.home.metaDescription };
+}
 
 export default async function Home() {
   const region = getRegion();
+  const m = t();
+  const rName = regionName(region);
   const rates = await getRubRates();
 
   // Biggest savings against the official Steam price, from stores that serve the
@@ -89,23 +91,18 @@ export default async function Home() {
   return (
     <div className="flex flex-col gap-12 mt-10">
       <div className="text-center space-y-4">
-        <h1 className="text-4xl font-extrabold tracking-tight lg:text-5xl">
-          Find the Best Price for Steam Games
-        </h1>
-        <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-          Search any Steam game and compare keys, gifts and account rentals across resellers in your region — plus the official Steam price.
-        </p>
+        <h1 className="text-4xl font-extrabold tracking-tight lg:text-5xl">{m.home.heading}</h1>
+        <p className="text-lg text-muted-foreground max-w-2xl mx-auto">{m.home.subheading}</p>
       </div>
 
-      <SearchBar />
+      <SearchBar strings={m.search} />
 
       {hotDeals.length > 0 && (
         <div className="space-y-6">
           <div className="border-b pb-2 space-y-1">
-            <h2 className="text-2xl font-bold tracking-tight">🔥 Biggest Savings vs Steam</h2>
+            <h2 className="text-2xl font-bold tracking-tight">{m.home.hotDeals}</h2>
             <p className="text-sm text-muted-foreground">
-              Cheapest key or gift for {region.flag} {region.label}, against the official Steam
-              price.
+              {m.home.hotDealsBlurb(rName)}
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 max-w-5xl mx-auto w-full">
@@ -126,7 +123,9 @@ export default async function Home() {
                     <CardTitle className="text-lg line-clamp-1">{offer.game.title}</CardTitle>
                     <div className="text-sm text-muted-foreground">
                       {offer.store.name}
-                      {offer.region !== REGION_UNKNOWN && offer.region ? ` · ${offer.region === "GLOBAL" ? "Global" : offer.region.split(",").join(" · ")}` : ""}
+                      {offer.region !== REGION_UNKNOWN && offer.region
+                        ? ` · ${offer.region === "GLOBAL" ? m.game.regionGlobal : offer.region.split(",").join(" · ")}`
+                        : ""}
                     </div>
                   </CardHeader>
                   <CardContent className="mt-auto pt-4 flex justify-between items-end">
@@ -137,7 +136,7 @@ export default async function Home() {
                       <span className="text-sm line-through text-muted-foreground ml-2">
                         {steam.formatted}
                       </span>
-                      <span className="block text-xs text-muted-foreground">on Steam</span>
+                      <span className="block text-xs text-muted-foreground">{m.home.onSteam}</span>
                     </div>
                     <Badge variant="destructive" className="text-lg">
                       -{saving}%

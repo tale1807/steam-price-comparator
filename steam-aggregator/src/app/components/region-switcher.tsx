@@ -9,7 +9,17 @@ interface RegionOption {
   flag: string;
 }
 
-export function RegionSwitcher({ regions, current }: { regions: RegionOption[]; current: string }) {
+export function RegionSwitcher({
+  regions,
+  current,
+  label,
+  ariaLabel,
+}: {
+  regions: RegionOption[];
+  current: string;
+  label: string;
+  ariaLabel: string;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -22,12 +32,12 @@ export function RegionSwitcher({ regions, current }: { regions: RegionOption[]; 
 
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground hidden sm:inline">Region</span>
+      <span className="text-muted-foreground hidden sm:inline">{label}</span>
       <select
         value={current}
         onChange={onChange}
         disabled={isPending}
-        aria-label="Select your region"
+        aria-label={ariaLabel}
         className="h-9 rounded-md border border-input bg-background px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
       >
         {regions.map((r) => (

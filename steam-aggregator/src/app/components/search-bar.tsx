@@ -7,6 +7,20 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 
+/**
+ * Strings are passed in rather than read here: this is a client component, and
+ * `t()` reads request headers on the server. Handing them down keeps one source
+ * of translations instead of a second bundle shipped to the browser.
+ */
+export interface SearchStrings {
+  placeholder: string;
+  button: string;
+  searching: string;
+  loadingPrices: string;
+  /** Contains `{query}`, replaced below. */
+  noResults: string;
+}
+
 interface GameResult {
   steamAppId: number;
   title: string;
@@ -16,7 +30,7 @@ interface GameResult {
 const DEBOUNCE_MS = 300;
 const MIN_QUERY = 2;
 
-export function SearchBar() {
+export function SearchBar({ strings }: { strings: SearchStrings }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GameResult[]>([]);
@@ -100,15 +114,15 @@ export function SearchBar() {
         <form onSubmit={handleSubmit} className="flex gap-2">
           <Input
             type="text"
-            placeholder="Search any Steam game (e.g. Portal 2, Elden Ring)..."
+            placeholder={strings.placeholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1"
             autoComplete="off"
           />
           <Button type="submit" disabled={isLoading}>
-            {isLoading ? "Searching..." : <Search className="w-4 h-4 mr-2" />}
-            Search
+            {isLoading ? strings.searching : <Search className="w-4 h-4 mr-2" />}
+            {isLoading ? null : strings.button}
           </Button>
         </form>
       </div>
@@ -136,7 +150,7 @@ export function SearchBar() {
                 )}
                 <CardHeader className="pb-4">
                   <CardTitle className="text-lg line-clamp-1">
-                    {openingAppId === game.steamAppId ? "Loading prices..." : game.title}
+                    {openingAppId === game.steamAppId ? strings.loadingPrices : game.title}
                   </CardTitle>
                 </CardHeader>
               </Card>
@@ -147,7 +161,7 @@ export function SearchBar() {
 
       {results.length === 0 && !isLoading && hasSearched && query.trim().length >= MIN_QUERY && (
         <div className="text-center text-muted-foreground mt-10">
-          No games found on Steam for &quot;{query}&quot;. Try a different title.
+          {strings.noResults.replace("{query}", query)}
         </div>
       )}
     </div>

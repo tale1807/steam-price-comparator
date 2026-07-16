@@ -16,16 +16,18 @@ import { getStoreCatalog, isStoreLive } from "@/lib/stores";
 import { ensureEnriched, ensureFreshOffers } from "@/lib/games";
 import { dlcNamesWithin } from "@/lib/dlc-catalog";
 import { regionCovers, REGION_UNKNOWN } from "@/lib/scraping/relevance";
+import { t, regionName, type Messages, type RegionName } from "@/lib/i18n";
 import Link from "next/link";
 import { Metadata } from "next";
 import type { Game } from "@prisma/client";
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const game = await prisma.game.findUnique({ where: { slug: params.slug } });
-  if (!game) return { title: "Game Not Found" };
+  const m = t();
+  if (!game) return { title: "404" };
   return {
-    title: `${game.title} - Best Price`,
-    description: `Compare prices for ${game.title} across official Steam and third-party resellers.`,
+    title: m.game.metaTitle(game.title),
+    description: m.allGames.metaDescription,
   };
 }
 
@@ -43,23 +45,11 @@ type OfferWithStore = {
 
 // Prices are only ever compared within a section: a rental is temporary access
 // to someone else's account, so it isn't the same purchase as a key you keep.
-const SECTIONS: { type: string; label: string; blurb: string }[] = [
-  {
-    type: "KEY",
-    label: "Steam Keys",
-    blurb: "A key you activate on your own Steam account. The game stays yours.",
-  },
-  {
-    type: "GIFT",
-    label: "Steam Gifts",
-    blurb: "Sent as a Steam gift that you accept. The game stays yours.",
-  },
-  {
-    type: "ACCOUNT",
-    label: "Accounts & Rentals",
-    blurb:
-      "Temporary access to a shared account. Much cheaper, but you don't own the game and can lose access — check the seller's terms.",
-  },
+/** Section order is fixed; the words come from the reader's language. */
+const SECTIONS = (m: Messages) => [
+  { type: "KEY", label: m.game.sections.keys, blurb: m.game.sections.keysBlurb },
+  { type: "GIFT", label: m.game.sections.gifts, blurb: m.game.sections.giftsBlurb },
+  { type: "ACCOUNT", label: m.game.sections.accounts, blurb: m.game.sections.accountsBlurb },
 ];
 
 /**
@@ -74,28 +64,22 @@ function PriceContext({
   cheapest,
   currency,
   rates,
+  m,
 }: {
   stats?: PriceStats;
   cheapest?: OfferWithStore;
   currency: Currency;
   rates: Rates;
+  m: Messages;
 }) {
   if (!stats || !cheapest || stats.samples < 3) return null;
 
-  const nowRub = cheapest.priceRub;
   const price = (rub: number) => formatPrice(rub, "RUB", currency, rates);
-  const cheaperThanUsual = Math.round((1 - nowRub / stats.typicalRub) * 100);
 
   return (
     <div className="flex items-center gap-2 mt-1">
       <p className="text-sm text-muted-foreground">
-        {cheaperThanUsual >= 10 && (
-          <span className="text-green-500 font-medium">
-            {cheaperThanUsual}% below its usual price.{" "}
-          </span>
-        )}
-        Typically {price(stats.typicalRub)}, lowest seen {price(stats.lowestRub)}
-        <span className="text-xs"> (from {stats.samples} checks)</span>
+        {m.game.priceContext(price(stats.typicalRub), price(stats.lowestRub))}
       </p>
       <Sparkline points={stats.series.map((p) => p.priceRub)} className="shrink-0" />
     </div>
@@ -109,6 +93,7 @@ function OfferSection({
   currency,
   rates,
   stats,
+  m,
 }: {
   label: string;
   blurb: string;
@@ -116,6 +101,7 @@ function OfferSection({
   currency: Currency;
   rates: Rates;
   stats?: PriceStats;
+  m: Messages;
 }) {
   const cheapest = offers[0];
   return (
@@ -123,16 +109,16 @@ function OfferSection({
       <div>
         <h3 className="text-xl font-semibold tracking-tight">{label}</h3>
         <p className="text-sm text-muted-foreground">{blurb}</p>
-        <PriceContext stats={stats} cheapest={cheapest} currency={currency} rates={rates} />
+        <PriceContext stats={stats} cheapest={cheapest} currency={currency} rates={rates} m={m} />
       </div>
       <div className="border rounded-md">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Store</TableHead>
-              <TableHead>Listing</TableHead>
-              <TableHead>Region</TableHead>
-              <TableHead className="text-right">Price</TableHead>
+              <TableHead>{m.game.table.store}</TableHead>
+              <TableHead>{m.game.table.listing}</TableHead>
+              <TableHead>{m.game.table.region}</TableHead>
+              <TableHead className="text-right">{m.game.table.price}</TableHead>
               <TableHead></TableHead>
             </TableRow>
           </TableHeader>
@@ -142,19 +128,19 @@ function OfferSection({
                 <TableRow key={offer.id}>
                   <TableCell className="font-medium whitespace-nowrap">
                     {offer.store.name}
-                    {i === 0 && <Badge className="ml-2 bg-green-600 hover:bg-green-600">Best</Badge>}
+                    {i === 0 && <Badge className="ml-2 bg-green-600 hover:bg-green-600">{m.game.best}</Badge>}
                   </TableCell>
                   <TableCell className="max-w-[320px] truncate text-muted-foreground" title={offer.title || undefined}>
                     {offer.title || "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{regionLabel(offer.region)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{regionLabel(offer.region, m)}</TableCell>
                   <TableCell className="text-right font-bold whitespace-nowrap">
                     {formatPrice(offer.currentPrice, offer.currency, currency, rates)}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button asChild size="sm">
                       <a href={offer.url} target="_blank" rel="noreferrer">
-                        Buy <ExternalLink className="w-3 h-3" />
+                        {m.game.table.buy} <ExternalLink className="w-3 h-3" />
                       </a>
                     </Button>
                   </TableCell>
@@ -163,7 +149,7 @@ function OfferSection({
             ) : (
               <TableRow>
                 <TableCell colSpan={5} className="h-16 text-center text-muted-foreground">
-                  No {label.toLowerCase()} found for this game in your region.
+                  {m.game.noneOfType}
                 </TableCell>
               </TableRow>
             )}
@@ -174,11 +160,11 @@ function OfferSection({
   );
 }
 
-function OffersSkeleton() {
+function OffersSkeleton({ label }: { label: string }) {
   return (
     <div className="space-y-8">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="w-4 h-4 animate-spin" /> Checking live prices across resellers…
+        <Loader2 className="w-4 h-4 animate-spin" /> {label}
       </div>
       {[0, 1, 2].map((i) => (
         <div key={i} className="space-y-3">
@@ -198,9 +184,9 @@ const DLC_WAIT_MS = 15_000;
  * answer for those is a dash — the column used to print "RU" for them because
  * that was the parser's default, which is exactly the claim we couldn't make.
  */
-function regionLabel(region: string): string {
-  if (region === REGION_UNKNOWN || !region) return "—";
-  if (region === "GLOBAL") return "Global";
+function regionLabel(region: string, m: Messages): string {
+  if (region === REGION_UNKNOWN || !region) return m.game.regionUnknown;
+  if (region === "GLOBAL") return m.game.regionGlobal;
   return region.split(",").join(" · ");
 }
 
@@ -210,15 +196,11 @@ function regionLabel(region: string): string {
  * is the deliberate choice: an unfiltered list sells add-ons as the base game,
  * and a missing price is a better failure than a wrong one.
  */
-function VerifyingDlc() {
+function VerifyingDlc({ m }: { m: Messages }) {
   return (
     <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
-      <p className="font-medium text-foreground">Checking this game&apos;s add-ons…</p>
-      <p className="mt-2 text-sm">
-        We&apos;re asking Steam which listings are DLC rather than the game itself, so we
-        don&apos;t show you an add-on at the price of the full game. This only happens the
-        first time someone looks a game up. Refresh in a moment.
-      </p>
+      <p className="font-medium text-foreground">{m.game.verifyingDlcTitle}</p>
+      <p className="mt-2 text-sm">{m.game.verifyingDlcBody}</p>
     </div>
   );
 }
@@ -229,11 +211,12 @@ function VerifyingDlc() {
  * prices stream in when ready.
  */
 async function OffersPanel({ game, region }: { game: Game; region: Region }) {
+  const m = t();
+  const rName = regionName(region);
   if (region.stores.length === 0) {
     return (
       <div className="rounded-md border border-dashed p-8 text-center text-muted-foreground">
-        No partner resellers are configured for {region.flag} {region.label} yet — only the
-        official Steam price is shown. Switch region in the header to compare reseller prices.
+        {m.game.noStores(rName)}
       </div>
     );
   }
@@ -244,7 +227,7 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
   // instantly; a freshly-searched one is fetched here, bounded, because the
   // median game has 1 DLC but the worst has 200 (see dlc-catalog.ts).
   const dlc = await dlcNamesWithin(game, DLC_WAIT_MS);
-  if (!dlc.ready) return <VerifyingDlc />;
+  if (!dlc.ready) return <VerifyingDlc m={m} />;
 
   await ensureFreshOffers(game, dlc.names);
   const [offers, rates, stats] = await Promise.all([
@@ -278,16 +261,15 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
     <div className="space-y-8">
       {hiddenByRegion > 0 && (
         <p className="text-sm text-muted-foreground -mt-2">
-          {hiddenByRegion} listing{hiddenByRegion === 1 ? "" : "s"} hidden: the seller states
-          regions that don&apos;t include {region.flag} {region.label}.
+          {m.game.hiddenByRegion(hiddenByRegion, rName)}
         </p>
       )}
       {checkedAt && (
         <p className="text-sm text-muted-foreground -mt-2">
-          Prices checked {describeAge(checkedAt)}.
+          {m.game.checkedAt(describeAge(checkedAt, m.age))}
         </p>
       )}
-      {SECTIONS.map((s) => (
+      {SECTIONS(m).map((s) => (
         <OfferSection
           key={s.type}
           label={s.label}
@@ -296,6 +278,7 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
           currency={region.currency}
           rates={rates}
           stats={stats.get(s.type)}
+          m={m}
         />
       ))}
     </div>
@@ -303,7 +286,7 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
 }
 
 /** "Where to buy" — the local resellers configured for the visitor's region. */
-function ResellerList({ region }: { region: Region }) {
+function ResellerList({ region, m, rName }: { region: Region; m: Messages; rName: RegionName }) {
   const catalog = new Map(getStoreCatalog().map((s) => [s.name, s]));
   const stores = region.stores
     .map((name) => catalog.get(name))
@@ -315,10 +298,10 @@ function ResellerList({ region }: { region: Region }) {
   return (
     <div className="space-y-3">
       <div>
-        <h3 className="text-xl font-semibold tracking-tight">Local resellers in {region.flag} {region.label}</h3>
+        <h3 className="text-xl font-semibold tracking-tight">{m.game.sources(rName)}</h3>
         <p className="text-sm text-muted-foreground">
           Stores that serve your region — each sells Steam keys, gifts and accounts.
-          Live prices above come from the ones marked “compared”.
+          {m.game.sourcesBlurb}
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -333,7 +316,7 @@ function ResellerList({ region }: { region: Region }) {
             <span className="font-medium">{s.name}</span>
             <span className="flex items-center gap-2">
               <Badge variant={s.live ? "default" : "outline"} className={s.live ? "bg-green-600 hover:bg-green-600" : "text-muted-foreground"}>
-                {s.live ? "compared" : "browse"}
+                {s.live ? m.game.compared : "browse"}
               </Badge>
               <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
             </span>
@@ -351,13 +334,15 @@ export default async function GamePage({ params }: { params: { slug: string } })
   game = await ensureEnriched(game);
 
   const region = getRegion();
+  const m = t();
+  const rName = regionName(region);
   const steam = await fetchSteamRegionalPrice(game.steamAppId, region.steamCc);
 
   return (
     <div className="space-y-8">
       <Button asChild variant="ghost" className="-ml-4">
         <Link href="/">
-          <ArrowLeft className="w-4 h-4" /> Back to Search
+          <ArrowLeft className="w-4 h-4" /> {m.nav.backToSearch}
         </Link>
       </Button>
 
@@ -375,11 +360,11 @@ export default async function GamePage({ params }: { params: { slug: string } })
           <h1 className="text-4xl font-extrabold tracking-tight">{game.title}</h1>
           <div className="flex gap-2 flex-wrap">
             {steam.available ? (
-              <Badge variant="default" className="bg-green-600">Available on Steam {region.flag} {region.code}</Badge>
+              <Badge variant="default" className="bg-green-600">{m.game.availableOnSteam(region.flag, region.code)}</Badge>
             ) : (
-              <Badge variant="destructive">Not sold on Steam {region.flag} {region.code}</Badge>
+              <Badge variant="destructive">{m.game.notOnSteam(region.flag, region.code)}</Badge>
             )}
-            <Badge variant="outline">App ID: {game.steamAppId}</Badge>
+            <Badge variant="outline">{m.game.appId(game.steamAppId)}</Badge>
           </div>
           <p className="text-muted-foreground">
             {game.description || "No description provided."}
@@ -388,14 +373,14 @@ export default async function GamePage({ params }: { params: { slug: string } })
           {steam.available && (
             <div className="flex items-center justify-between rounded-md border bg-muted/30 p-3">
               <div>
-                <div className="font-medium">Official Steam Store ({region.flag} {region.code})</div>
+                <div className="font-medium">{m.game.officialStore(region.flag, region.code)}</div>
                 <div className="text-sm text-muted-foreground">
                   {steam.isFree ? "Free" : steam.formatted ?? "Price N/A"}
                 </div>
               </div>
               <Button asChild variant="outline" size="sm">
                 <a href={`https://store.steampowered.com/app/${game.steamAppId}`} target="_blank" rel="noreferrer">
-                  View on Steam <ExternalLink className="w-3 h-3" />
+                  {m.game.viewOnSteam} <ExternalLink className="w-3 h-3" />
                 </a>
               </Button>
             </div>
@@ -405,17 +390,17 @@ export default async function GamePage({ params }: { params: { slug: string } })
 
       <div className="space-y-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-2xl font-semibold tracking-tight">Best Deals & Price Comparison</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">{m.game.comparison}</h2>
           <span className="text-sm text-muted-foreground">
-            Showing resellers for {region.flag} {region.label}
+            {m.game.showingFor(rName)}
           </span>
         </div>
 
-        <Suspense fallback={<OffersSkeleton />}>
+        <Suspense fallback={<OffersSkeleton label={m.game.verifyingDlcTitle} />}>
           <OffersPanel game={game} region={region} />
         </Suspense>
 
-        <ResellerList region={region} />
+        <ResellerList region={region} m={m} rName={rName} />
       </div>
     </div>
   );
