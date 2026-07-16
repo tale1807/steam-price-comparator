@@ -2,7 +2,12 @@ import type { Game } from '@prisma/client';
 import { prisma } from './db/prisma';
 import { scrapeGameOffers } from './scraping/scrape-all';
 import { getRubRates } from './currency';
-import { offerPriceFields, recordPriceHistory, retireMissingOffers } from './offers';
+import {
+  offerPriceFields,
+  pruneMisclassifiedHistory,
+  recordPriceHistory,
+  retireMissingOffers,
+} from './offers';
 
 const OFFER_TTL_MS = 6 * 60 * 60 * 1000; // re-scrape at most every 6h
 const CDN_HEADER = (appId: number) => `https://cdn.steamstatic.com/steam/apps/${appId}/header.jpg`;
@@ -132,5 +137,8 @@ export async function ensureFreshOffers(game: Game, dlcNames: string[]): Promise
     }
   }
 
+  // Prune before recording, so a fix that lands between two visits clears the
+  // old claim in the same pass that establishes the new one.
+  await pruneMisclassifiedHistory(game.id, game.title, dlcNames);
   await recordPriceHistory(game.id);
 }

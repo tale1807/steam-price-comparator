@@ -1,5 +1,6 @@
 import { prisma } from './db/prisma';
 import { toRub, type Rates } from './currency';
+import { isRelevant } from './scraping/relevance';
 import type { ScrapedOffer } from './scraping/registry';
 
 /**
@@ -83,15 +84,58 @@ export async function recordPriceHistory(gameId: string): Promise<void> {
     const priceRub = row._min.priceRub;
     if (priceRub == null || alreadyLogged.has(row.type)) continue;
 
-    // Which store held that price — resolved separately because groupBy can't
+    // Which listing held that price — resolved separately because groupBy can't
     // return the row that produced the minimum.
     const winner = await prisma.offer.findFirst({
       where: { gameId, type: row.type, isAvailable: true, priceRub },
-      select: { storeId: true },
+      select: { id: true, storeId: true },
     });
+    // Nothing to attribute the price to (it sold out mid-refresh) — then we
+    // can't stand behind the number later, so we don't record it.
+    if (!winner) continue;
 
     await prisma.priceHistory.create({
-      data: { gameId, type: row.type, priceRub, storeId: winner?.storeId ?? null },
+      data: { gameId, type: row.type, priceRub, storeId: winner.storeId, offerId: winner.id },
     });
   }
+}
+
+/**
+ * Drop snapshots taken from listings that were never the game.
+ *
+ * Every classifier fix leaves the history behind. The listing is retired the
+ * moment the rule lands, but its snapshot keeps setting the floor: Cities:
+ * Skylines read "typically 346 ₽, lowest 346 ₽" above a table whose cheapest
+ * row was 445 ₽ — the 346 ₽ was a Deluxe Upgrade Pack that no longer appears
+ * anywhere on the page. Twenty-one series across the catalogue said something
+ * like it, and each traced back to a bug we had already fixed: "EA SPORTS FC 25
+ * — lowest 25 ₽" was the mispriced gift, "Detroit: Become Human — lowest 189 ₽"
+ * the shared account.
+ *
+ * So the check is re-run rather than remembered. Retired offers keep their
+ * titles (see `retireMissingOffers`), which means the current rules can always
+ * re-judge the listing a snapshot came from, and a snapshot whose listing no
+ * longer qualifies is deleted. Every future fix cleans up after itself.
+ *
+ * Note this asks the classifier, not the offer's `isAvailable`: a listing that
+ * merely sold out was still real, and its price is still evidence of what the
+ * game used to cost. Only being *wrong* retracts a snapshot, never being gone.
+ */
+export async function pruneMisclassifiedHistory(
+  gameId: string,
+  gameTitle: string,
+  dlcNames: string[]
+): Promise<number> {
+  const rows = await prisma.priceHistory.findMany({
+    where: { gameId },
+    select: { id: true, offer: { select: { title: true } } },
+  });
+
+  const doomed = rows
+    .filter((r) => r.offer.title != null && !isRelevant(r.offer.title, gameTitle, dlcNames))
+    .map((r) => r.id);
+  if (doomed.length === 0) return 0;
+
+  const { count } = await prisma.priceHistory.deleteMany({ where: { id: { in: doomed } } });
+  return count;
 }

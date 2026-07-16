@@ -73,6 +73,7 @@ model Offer {
 
   game              Game     @relation(fields: [gameId], references: [id])
   store             Store    @relation(fields: [storeId], references: [id])
+  priceHistory      PriceHistory[]
 }
 
 /// One row per game per offer type per refresh: the cheapest offer we could
@@ -87,6 +88,15 @@ model PriceHistory {
   gameId            String
   /// Which store was cheapest at the time. Null if that store later vanishes.
   storeId           String?
+  /// The listing this price came from.
+  ///
+  /// A snapshot is a claim that the game could have been bought for this much,
+  /// and that claim is only ever as good as the classifier that decided the
+  /// listing *was* the game. Keeping the link means a snapshot can be re-judged
+  /// by a later, better classifier — see `pruneMisclassifiedHistory`. Without
+  /// it a snapshot is just a number, and a number can't be checked.
+  offerId           String
+  offer             Offer    @relation(fields: [offerId], references: [id])
 
   type              String   @default("KEY") // KEY | GIFT | ACCOUNT
   /// RUB-normalised, like Offer.priceRub — a series has to be comparable over
@@ -97,4 +107,5 @@ model PriceHistory {
   game              Game     @relation(fields: [gameId], references: [id])
 
   @@index([gameId, type, recordedAt])
+  @@index([offerId])
 }
