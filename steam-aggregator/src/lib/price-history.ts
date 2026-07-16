@@ -40,17 +40,38 @@ export async function getPriceStats(gameId: string): Promise<Map<string, PriceSt
 
   const stats = new Map<string, PriceStats>();
   for (const [type, series] of Array.from(byType.entries())) {
-    const sorted = series.map((p) => p.priceRub).sort((a, b) => a - b);
-    const mid = Math.floor(sorted.length / 2);
-    const typicalRub =
-      sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-    stats.set(type, {
-      lowestRub: sorted[0],
-      typicalRub,
-      samples: sorted.length,
-      since: series[0].at, // rows come back oldest-first
-      series,
-    });
+    stats.set(type, statsOf(series));
   }
   return stats;
+}
+
+/** Reduce a series of snapshots (oldest-first) to its summary figures. */
+function statsOf(series: { at: Date; priceRub: number }[]): PriceStats {
+  const sorted = series.map((p) => p.priceRub).sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const typicalRub =
+    sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+  return {
+    lowestRub: sorted[0],
+    typicalRub,
+    samples: sorted.length,
+    since: series[0].at, // rows come back oldest-first
+    series,
+  };
+}
+
+/**
+ * Merge the stats of several types into one, for a page section that shows more
+ * than one type together (keys and gifts are one "you own it" list). Snapshots
+ * are pooled and the figures recomputed over the pool, so "typical"/"lowest"
+ * describe the combined section rather than either type alone. Undefined inputs
+ * (a type with no history yet) are skipped; returns undefined if none have any.
+ */
+export function combineStats(parts: (PriceStats | undefined)[]): PriceStats | undefined {
+  const present = parts.filter((p): p is PriceStats => !!p);
+  if (present.length <= 1) return present[0];
+  const series = present
+    .flatMap((p) => p.series)
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  return statsOf(series);
 }

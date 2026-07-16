@@ -118,10 +118,9 @@ const en = {
     verifyingDlcBody:
       'We’re asking Steam which listings are DLC rather than the game itself, so we don’t show you an add-on at the price of the full game. This only happens the first time someone looks a game up. Refresh in a moment.',
     sections: {
-      keys: 'Steam Keys',
-      keysBlurb: 'A key you activate on your own Steam account. The game stays yours.',
-      gifts: 'Steam Gifts',
-      giftsBlurb: 'Sent as a Steam gift that you accept. The game stays yours.',
+      keysGifts: 'Keys & Gifts',
+      keysGiftsBlurb:
+        'A key you activate or a Steam gift you accept — either way the game stays yours. Sorted by price; the listing shows which is which.',
       accounts: 'Accounts & Rentals',
       accountsBlurb:
         'Temporary access to a shared account. Much cheaper, but you don’t own the game and can lose access — check the seller’s terms.',
@@ -235,10 +234,9 @@ const ru: Messages = {
     verifyingDlcBody:
       'Мы спрашиваем у Steam, какие предложения являются дополнениями, а не самой игрой, чтобы не показать вам DLC по цене полной игры. Так бывает только при первом просмотре игры. Обновите страницу через минуту.',
     sections: {
-      keys: 'Ключи Steam',
-      keysBlurb: 'Ключ, который вы активируете на своём аккаунте Steam. Игра остаётся вашей.',
-      gifts: 'Подарки Steam',
-      giftsBlurb: 'Приходит подарком в Steam, который вы принимаете. Игра остаётся вашей.',
+      keysGifts: 'Ключи и подарки Steam',
+      keysGiftsBlurb:
+        'Ключ, который вы активируете, или подарок Steam, который вы принимаете — в любом случае игра остаётся вашей. Отсортировано по цене; в названии видно, что именно.',
       accounts: 'Аккаунты и аренда',
       accountsBlurb:
         'Временный доступ к общему аккаунту. Намного дешевле, но игра вам не принадлежит и доступ можно потерять — читайте условия продавца.',
