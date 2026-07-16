@@ -132,6 +132,13 @@ const relevance: [string, string, boolean][] = [
   // The list had it and the matcher missed by one letter — the word catches it.
   ['Borderlands 2: Ultimate Vault Hunters Upgrade Pack 2', 'Borderlands 2', false],
 
+  // An upgrade is an add-on however grand it sounds, and it always names an
+  // edition — which is what used to rescue it from the DLC rule. Steam calls
+  // this one "Deluxe *Edition* Upgrade Pack" and the seller drops the middle
+  // word, so the DLC list can't match it either. 346 ₽ beside a ~759 ₽ game.
+  ['Cities: Skylines - Deluxe Upgrade Pack', 'Cities: Skylines', false],
+  ['Last Epoch Ultimate Edition Upgrade · 🚀AUTO💳0% Cards', 'Last Epoch', false],
+
   // …and the full editions those words must not eat.
   ['⭐️ Cities: Skylines Deluxe Edition +33DLC🔥STEAM GLOBAL', 'Cities: Skylines', true],
   ['DayZ Deluxe Edition', 'DayZ', true],
@@ -245,7 +252,8 @@ const skylinesDlc = [
   'Cities: Skylines - Content Creator Pack: Map Pack',
   'Cities: Skylines - Snowfall',
   'Cities: Skylines - After Dark',
-  'Cities: Skylines - Deluxe Upgrade Pack',
+  // Steam's real name — note the "Edition" that sellers drop.
+  'Cities: Skylines - Deluxe Edition Upgrade Pack',
 ];
 const cyberpunkDlc = ['Cyberpunk 2077: Phantom Liberty'];
 const armaDlc = ['Arma 3 Apex', 'Arma 3 Laws of War', 'Arma 3 Helicopters', 'Arma 3 Creator Pack'];
