@@ -57,6 +57,11 @@ async function updateOffersForGame(
       await prisma.offer.upsert({
         where: { url: offer.url },
         update: {
+          // Re-home the listing to the game that just claimed it — the same URL
+          // can surface under two tracked games (a base game and its sequel),
+          // and without this the upsert leaves it under whichever game first
+          // stored it. See the fuller note in ensureFreshOffers.
+          gameId: game.id,
           title: offer.title,
           ...price,
           // Kept in step with ensureFreshOffers: an offer's type has to be
