@@ -2,7 +2,12 @@ import { prisma } from '../lib/db/prisma';
 import { getStoreCatalog, getScraperForStore } from '../lib/scraping/registry';
 import { parseDlcNames } from '../lib/dlc-names';
 import { getRubRates } from '../lib/currency';
-import { offerPriceFields, recordPriceHistory, retireMissingOffers } from '../lib/offers';
+import {
+  offerPriceFields,
+  pruneMisclassifiedHistory,
+  recordPriceHistory,
+  retireMissingOffers,
+} from '../lib/offers';
 
 async function updateOffersForGame(
   game: any,
@@ -84,6 +89,12 @@ export async function syncAllPrices() {
   console.log(`Syncing offers for ${games.length} games across live stores...`);
   for (const game of games) {
     await updateOffersForGame(game, storesByName, rates);
+    const dropped = await pruneMisclassifiedHistory(
+      game.id,
+      game.title,
+      parseDlcNames(game.dlcNames)
+    );
+    if (dropped > 0) console.log(`   ${dropped} snapshot(s) of listings that were never the game.`);
     await recordPriceHistory(game.id);
     // Be polite between games to avoid hammering the marketplaces.
     await new Promise((r) => setTimeout(r, 1000));
