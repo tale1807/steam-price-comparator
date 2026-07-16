@@ -42,19 +42,27 @@ const NON_GAME_MARKERS = [
 const DLC_MARKERS = [
   'dlc', 'дополнение', 'expansion', 'add-on', 'addon', 'аддон',
   'season pass', 'сезонный пропуск', 'season-pass',
-  // Add-ons Steam's own DLC list can't tell us about, so the word has to.
-  //
-  // "chapter" — Dead by Daylight sells its add-ons as chapters, and Steam lists
-  // 38 DLC for it without "Hellraiser Chapter" among them: a chapter whose
-  // licence lapsed is delisted, but resellers still sell the key. It led the
-  // Steam Keys section at 369 ₽.
-  //
-  // "upgrade" — an upgrade is by definition sold to someone who already owns
-  // the game. "DEATH STRANDING DIRECTOR'S CUT UPGRADE" belongs to the original
-  // game's app, not the Director's Cut we track, so no DLC list can catch it;
-  // it led at 139 ₽ against ~2500 for the game.
-  'chapter', 'глава', 'upgrade', 'апгрейд',
+  // An add-on Steam's own DLC list can't tell us about, so the word has to:
+  // Dead by Daylight sells its add-ons as chapters, and Steam lists 38 DLC for
+  // it without "Hellraiser Chapter" among them — a chapter whose licence lapsed
+  // is delisted, but resellers still sell the key. It led Steam Keys at 369 ₽.
+  'chapter', 'глава',
 ];
+
+/**
+ * An upgrade is sold to someone who already owns the game, so it is an add-on
+ * whatever edition it names — and it always names one, which is why the full
+ * edition rescue in rule 4 let these through.
+ *
+ * Kept apart from DLC_MARKERS for exactly that reason: these are not rescued by
+ * "deluxe" or "edition", only by the base game being explicitly bundled in.
+ *
+ * "DEATH STRANDING DIRECTOR'S CUT UPGRADE" belongs to the original game's app
+ * rather than the Director's Cut we track, and Steam calls Cities: Skylines'
+ * one "Deluxe *Edition* Upgrade Pack" while the seller drops the middle word —
+ * so no DLC list catches either. The word has to.
+ */
+const UPGRADE_MARKERS = ['upgrade', 'апгрейд', 'улучшение до'];
 // …unless one of these shows the base game is included. Bare 'ultimate' is
 // deliberately absent: it shows up inside game names ("Fall Guys: Ultimate
 // Knockout"), where it would wrongly rescue that game's cosmetic DLC.
@@ -384,6 +392,18 @@ export function isRelevant(
   const hasFullGame = FULL_GAME_MARKERS.some((m) => hasMarker(norm, m));
   if (hasDlc && !hasFullGame) return false;
 
+  // 4b. …except that an upgrade is an add-on however grand it sounds. An
+  // upgrade is sold to someone who already owns the game, so the edition it
+  // upgrades *to* is not what's on offer — but naming that edition is exactly
+  // what rescued it above: "Cities: Skylines - Deluxe Upgrade Pack" (346 ₽ next
+  // to a ~759 ₽ game) and "Last Epoch Ultimate Edition Upgrade" were kept by
+  // "deluxe" and "edition".
+  //
+  // The DLC list can't be relied on here either: Steam calls that one "Deluxe
+  // *Edition* Upgrade Pack" and the seller drops the middle word, so the names
+  // never match.
+  if (UPGRADE_MARKERS.some((m) => hasMarker(norm, m)) && !isBaseIncluded(norm)) return false;
+
   return true;
 }
 
@@ -480,6 +500,11 @@ const ACCOUNT_DESCRIPTION_RE = new RegExp(
  * description offers "данные от аккаунта Microsoft Store".
  */
 const NON_STEAM_DESCRIPTION_RE = /(microsoft store|xbox game pass|epic games store)/;
+
+/** Does the listing say the base game ships with it? */
+function isBaseIncluded(norm: string): boolean {
+  return BASE_INCLUDED_MARKERS.some((m) => hasMarker(norm, m));
+}
 
 /** Reject listings whose description reveals a non-Steam platform. */
 export function isSteamListingWithDescription(
