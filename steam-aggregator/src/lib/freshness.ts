@@ -1,3 +1,5 @@
+import type { Messages } from './i18n/messages';
+
 /**
  * How stale the prices on screen are.
  *
@@ -5,13 +7,19 @@
  * hours old. A price comparison that doesn't say when it last looked is asking
  * to be trusted more than it deserves — a stale "395 ₽" is indistinguishable
  * from a live one.
+ *
+ * Takes the strings rather than building them: "2 hours ago" is "2 часа назад",
+ * and Russian chooses between час/часа/часов by the number in front of it.
  */
-export function describeAge(checkedAt: Date, now: Date = new Date()): string {
+export function describeAge(
+  checkedAt: Date,
+  strings: Messages['age'],
+  now: Date = new Date()
+): string {
   const minutes = Math.floor((now.getTime() - checkedAt.getTime()) / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return strings.justNow;
+  if (minutes < 60) return strings.minutes(minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? '' : 's'} ago`;
+  if (hours < 24) return strings.hours(hours);
+  return strings.days(Math.floor(hours / 24));
 }
