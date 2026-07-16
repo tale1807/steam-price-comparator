@@ -44,6 +44,7 @@ const POPULAR_APP_IDS = [
   2669320, // EA SPORTS FC™ 25
   1811260, // EA SPORTS™ FIFA 23
   1245620, // ELDEN RING
+  2622380, // ELDEN RING NIGHTREIGN
   227300, // Euro Truck Simulator 2
   1097150, // Fall Guys
   377160, // Fallout 4
@@ -51,6 +52,7 @@ const POPULAR_APP_IDS = [
   4000, // Garry's Mod
   2215430, // Ghost of Tsushima DIRECTOR'S CUT
   1593500, // God of War
+  2322010, // God of War Ragnarök
   901583, // Grand Theft Auto IV: Complete Edition
   3240220, // Grand Theft Auto V Enhanced
   271590, // Grand Theft Auto V Legacy
@@ -60,9 +62,11 @@ const POPULAR_APP_IDS = [
   220, // Half-Life 2
   320, // Half-Life 2: Deathmatch
   340, // Half-Life 2: Lost Coast
+  546560, // Half-Life: Alyx
   553850, // HELLDIVERS™ 2
   990080, // Hogwarts Legacy
   367520, // Hollow Knight
+  1030300, // Hollow Knight: Silksong
   1151640, // Horizon Zero Dawn™ Complete Edition
   477160, // Human Fall Flat
   594650, // Hunt: Showdown 1896
@@ -112,6 +116,9 @@ const POPULAR_APP_IDS = [
 
 function slugify(name: string): string {
   return name
+    // Fold diacritics first so "Ragnarök" slugs to "ragnarok", not "ragnar-k".
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/['’:]/g, '')
     .replace(/[^a-z0-9]+/g, '-')

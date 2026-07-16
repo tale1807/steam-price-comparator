@@ -111,9 +111,25 @@ const BASE_INCLUDED_MARKERS = [
   'base game', 'полное издание', 'все части', 'все дополнения',
 ];
 
+// Fold Latin diacritics to ASCII so "Ragnarök" and "Ragnarok" are one token —
+// sellers type whichever their keyboard gives them. Done with an explicit map
+// rather than NFD-strip because that would also decompose the Cyrillic "ё" into
+// "е" + a combining mark, collapsing two distinct Russian letters the rest of
+// this file keeps apart.
+const DIACRITICS: [RegExp, string][] = [
+  [/[àáâãäåā]/g, 'a'], [/[èéêëē]/g, 'e'], [/[ìíîïī]/g, 'i'],
+  [/[òóôõöō]/g, 'o'], [/[ùúûüū]/g, 'u'], [/ñ/g, 'n'], [/ç/g, 'c'],
+  [/[ýÿ]/g, 'y'], [/æ/g, 'ae'], [/œ/g, 'oe'], [/ß/g, 'ss'],
+];
+
+function foldDiacritics(s: string): string {
+  let out = s;
+  for (const [re, to] of DIACRITICS) out = out.replace(re, to);
+  return out;
+}
+
 function normalize(s: string): string {
-  return s
-    .toLowerCase()
+  return foldDiacritics(s.toLowerCase())
     .replace(/[^a-z0-9а-яё]+/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -532,37 +548,24 @@ function firstTokenRun(hay: string[], needle: string[]): [number, number] | null
   return null;
 }
 
-// Standalone games that share a tracked game's whole name and would otherwise
-// pass as it. They are separate Steam apps — a sequel or a spin-off, not an
-// edition — so a listing that names one in full belongs to it, not the base.
-//
-// This is a hand-kept supplement to the catalog: the base games are tracked but
-// these follow-ons are not, so there is no catalog row to out-specify the base
-// (which is how "Counter-Strike: Source" is caught). The right long-term fix is
-// to track them as their own games; until then, naming them here stops them
-// heading the base game's ranking. Both spellings of "Ragnarök" are listed
-// because `normalize` turns "ö" into a break, splitting the word differently.
-const KNOWN_VARIANTS = [
-  'Elden Ring Nightreign',
-  'Hollow Knight Silksong',
-  'Half-Life Alyx',
-  'God of War Ragnarok',
-  'God of War Ragnarök',
-];
-
 /**
  * Is the listing really a more specific product than the game we're matching —
  * a sequel or expansion that carries the base game's whole name?
  *
- * The test is out-specification: some *other* title we know (another catalog
- * game, or a known follow-on) has all of this game's significant tokens **and
- * more**, and the listing spells that longer title out in full. "Counter-Strike:
- * Source" out-specifies "Counter-Strike"; "ELDEN RING NIGHTREIGN" out-specifies
- * "ELDEN RING". A plain "Counter-Strike" listing can't match "…: Source" — it
- * lacks the extra word — so the base game's own listings are untouched.
+ * The test is out-specification: some *other* catalog game has all of this
+ * game's significant tokens **and more**, and the listing spells that longer
+ * title out in full. "Counter-Strike: Source" out-specifies "Counter-Strike";
+ * "ELDEN RING NIGHTREIGN" out-specifies "ELDEN RING". A plain "Counter-Strike"
+ * listing can't match "…: Source" — it lacks the extra word — so the base
+ * game's own listings are untouched.
+ *
+ * These follow-ons used to live in a hand-kept KNOWN_VARIANTS list because the
+ * catalog didn't carry them; now that they are tracked games (Nightreign,
+ * Silksong, Alyx, Ragnarök all have catalog rows), the catalog out-specifies
+ * the base on its own — structured data replacing the heuristic.
  *
  * Reuses `otherGameTitles` (the catalog), already passed for the two-game-bundle
- * rule; without it only KNOWN_VARIANTS applies, degrading like every other rule.
+ * rule; without it the rule can't fire, degrading like every other rule.
  */
 function matchesMoreSpecificTitle(
   listingTitle: string,
@@ -573,7 +576,7 @@ function matchesMoreSpecificTitle(
   if (mine.length === 0) return false;
   const listing = new Set(titleTokens(listingTitle));
 
-  for (const candidate of [...otherGameTitles, ...KNOWN_VARIANTS]) {
+  for (const candidate of otherGameTitles) {
     const cand = titleTokens(candidate);
     // Must be strictly more specific: every token of this game, plus at least
     // one more. (Equal-length titles are a different game, not a more specific
