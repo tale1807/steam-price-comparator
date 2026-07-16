@@ -119,6 +119,14 @@ export async function ensureFreshOffers(game: Game, dlcNames: string[]): Promise
       await prisma.offer.upsert({
         where: { url: offer.url },
         update: {
+          // Move the listing to whichever game just scraped and accepted it.
+          // A URL is globally unique, but two tracked games can surface the same
+          // listing in their store search — "ELDEN RING NIGHTREIGN" turns up
+          // under both "Elden Ring" and "Elden Ring Nightreign". The base game
+          // rejects and retires it; the sequel accepts it. Without re-homing it
+          // here the upsert revived it under the base game's id, so it lingered
+          // on the base page even though the sequel is what claimed it.
+          gameId: game.id,
           title: offer.title,
           ...price,
           // Re-classify on every refresh. These used to be create-only, which
