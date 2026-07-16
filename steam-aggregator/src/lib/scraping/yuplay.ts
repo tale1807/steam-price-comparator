@@ -32,7 +32,7 @@ function num(value: string | undefined): number | null {
  * Their search is loose in the usual way ("Portal 2" also returns Mortal Kombat
  * and POSTAL 4, on "ortal"), so the shared relevance rules still filter.
  */
-export async function scrapeYuplay({ title, dlcNames }: ScrapeContext): Promise<ScrapedOffer[]> {
+export async function scrapeYuplay({ title, dlcNames, otherGameTitles }: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(
@@ -46,7 +46,7 @@ export async function scrapeYuplay({ title, dlcNames }: ScrapeContext): Promise<
       const name = (p.name || '').trim();
       const price = num(p.price);
       if (!name || !p.link || price == null) continue;
-      if (!isSteamListing(name) || !isRelevant(name, title, dlcNames)) continue;
+      if (!isSteamListing(name) || !isRelevant(name, title, dlcNames, otherGameTitles)) continue;
 
       // Read the currency off the response rather than hardcoding EUR — the
       // store supports several and could serve a different one.

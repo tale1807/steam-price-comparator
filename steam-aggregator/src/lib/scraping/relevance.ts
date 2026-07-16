@@ -359,7 +359,8 @@ export function isSteamListing(listingTitle: string): boolean {
 export function isRelevant(
   listingTitle: string,
   gameTitle: string,
-  dlcNames: string[] = []
+  dlcNames: string[] = [],
+  otherGameTitles: string[] = []
 ): boolean {
   const norm = normalize(listingTitle);
 
@@ -415,7 +416,107 @@ export function isRelevant(
   // honest listings. Only the two ways a title says so are trusted.
   if (hasMarker(norm, 'bundle') && !bundleIncludesBase(listingTitle, norm)) return false;
 
+  // 4d. Reject a bundle of two whole games. "👑 BALDUR'S GATE 3 +ELDEN RING",
+  // "Garry's Mod +Human: Fall Flat" — both games are real, so every earlier
+  // rule waves them through, yet the price is for the pair. Priced against one
+  // game's Steam page they look like a deep discount and head the ranking.
+  //
+  // The tell is another *tracked* game named alongside this one — the catalog
+  // is the only dictionary that separates a second game from the "+MAIL",
+  // "+BONUS", "+RU" boilerplate that fills these titles. Without the catalog
+  // (an empty list) the rule can't fire, exactly like `dlcNames`.
+  if (namesRivalGame(listingTitle, gameTitle, otherGameTitles)) return false;
+
   return true;
+}
+
+// A second game's name, right after this one, is followed by one of these — so
+// it's an edition label, not a co-bundled game. "Dead by Daylight - Silent Hill
+// Edition" is a DbD edition, not a Silent Hill 2 bundle.
+const EDITION_SUFFIX = new Set([
+  'edition', 'издание', 'deluxe', 'ultimate', 'goty', 'collection', 'коллекция',
+  'chapter', 'глава',
+]);
+
+/**
+ * Does the listing bundle this game with another game we track?
+ *
+ * The catalog of other titles is the dictionary: a reseller title is full of
+ * "+" ("+MAIL", "+BONUS", "+RU+CIS", "+3DLC"), so a bare operator means nothing
+ * — only a second *known game name* does. Four guards keep it from firing on
+ * things that merely look like two games:
+ *
+ *  - a joiner (`+`/`&`) must be present: a real two-game bundle joins them, and
+ *    requiring it drops "Dead by Daylight - Silent Hill Edition" (a DbD edition
+ *    named for a crossover, punctuated with "-", not "+").
+ *  - the other game's whole name must appear as a token run, and this game must
+ *    still be named *outside* that run — otherwise "Counter-Strike: Source"
+ *    (which merely contains the tracked "Counter-Strike") looks like a bundle
+ *    of itself.
+ *  - the other title must not be a sub/superset of this one, so a franchise
+ *    sibling ("Portal" vs "Portal 2") isn't read as a second game.
+ *  - the other name must not be immediately followed by an edition word.
+ *
+ * Measured over the live catalogue and the 2874-listing Plati corpus: it newly
+ * rejects only genuine two-game bundles, and no single-game listing.
+ */
+function namesRivalGame(
+  listingTitle: string,
+  gameTitle: string,
+  otherGameTitles: string[]
+): boolean {
+  if (!/[+&]/.test(listingTitle)) return false;
+
+  // Tokenise the listing the same stopword-free way as the names, so a rival
+  // whose name carries a stopword ("God of War" → god, war) still matches as a
+  // contiguous run — the listing's "god of war" would otherwise keep the "of"
+  // between them.
+  const hay = titleTokens(listingTitle);
+  const mine = titleTokens(gameTitle);
+  const mineSet = new Set(mine);
+
+  for (const other of otherGameTitles) {
+    if (other === gameTitle) continue;
+    const rival = titleTokens(other);
+    // A one-token name ("Rust", "Hades") is too generic to be a reliable second
+    // game; the two-token minimum keeps false positives out.
+    if (rival.length < 2) continue;
+    const rivalSet = new Set(rival);
+    // Franchise siblings: one name contained in the other is the same series,
+    // not a second game.
+    if (rival.every((t) => mineSet.has(t))) continue;
+    if (mine.every((t) => rivalSet.has(t))) continue;
+
+    const span = firstTokenRun(hay, rival);
+    if (!span) continue;
+    // This game must be named somewhere outside the rival's span, or the rival
+    // is the only game in the title.
+    const mineOutside = mine.some((t) =>
+      hay.some((h, i) => h === t && (i < span[0] || i >= span[1]))
+    );
+    if (!mineOutside) continue;
+    // "<Rival> Edition" is an edition label for this game, not a bundle.
+    if (span[1] < hay.length && EDITION_SUFFIX.has(hay[span[1]])) continue;
+
+    return true;
+  }
+  return false;
+}
+
+/** First [start, end) index run where `needle` appears contiguously in `hay`. */
+function firstTokenRun(hay: string[], needle: string[]): [number, number] | null {
+  if (needle.length === 0) return null;
+  for (let i = 0; i + needle.length <= hay.length; i++) {
+    let ok = true;
+    for (let j = 0; j < needle.length; j++) {
+      if (hay[i + j] !== needle[j]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return [i, i + needle.length];
+  }
+  return null;
 }
 
 // A bundle's own name says it carries everything; these are the words for it.

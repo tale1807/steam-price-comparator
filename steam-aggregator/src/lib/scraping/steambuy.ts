@@ -25,6 +25,7 @@ interface SteambuyItem {
 export async function scrapeSteambuy({
   title: searchQuery,
   dlcNames,
+  otherGameTitles,
 }: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
@@ -52,7 +53,7 @@ export async function scrapeSteambuy({
       if ((item.activation || '').toLowerCase() !== 'steam') continue;
       if ((item.category || 'games').toLowerCase() !== 'games') continue;
       if (item.nal !== undefined && item.nal <= 0) continue;
-      if (!isRelevant(title, searchQuery, dlcNames)) continue;
+      if (!isRelevant(title, searchQuery, dlcNames, otherGameTitles)) continue;
 
       const currentPrice = Number(item.price);
       if (!currentPrice || Number.isNaN(currentPrice)) continue;

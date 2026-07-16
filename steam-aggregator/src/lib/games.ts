@@ -88,6 +88,12 @@ export async function ensureFreshOffers(game: Game, dlcNames: string[]): Promise
   const stores = await prisma.store.findMany();
   const storeId = new Map(stores.map((s) => [s.name, s.id]));
 
+  // Every other tracked game's title, so a listing bundling this one with
+  // another can be spotted (see `namesRivalGame`).
+  const otherGameTitles = (
+    await prisma.game.findMany({ where: { id: { not: game.id } }, select: { title: true } })
+  ).map((g) => g.title);
+
   // `dlcNames` is passed in rather than read off `game` because the caller has
   // to establish that we actually know the list first. Reading `game.dlcNames`
   // here would turn "not fetched yet" into an empty list, which the filter
@@ -96,6 +102,7 @@ export async function ensureFreshOffers(game: Game, dlcNames: string[]): Promise
     title: game.title,
     steamAppId: game.steamAppId,
     dlcNames,
+    otherGameTitles,
   });
   const rates = await getRubRates();
   for (const { storeName, offers, ok } of perStore) {
@@ -139,6 +146,6 @@ export async function ensureFreshOffers(game: Game, dlcNames: string[]): Promise
 
   // Prune before recording, so a fix that lands between two visits clears the
   // old claim in the same pass that establishes the new one.
-  await pruneMisclassifiedHistory(game.id, game.title, dlcNames);
+  await pruneMisclassifiedHistory(game.id, game.title, dlcNames, otherGameTitles);
   await recordPriceHistory(game.id);
 }

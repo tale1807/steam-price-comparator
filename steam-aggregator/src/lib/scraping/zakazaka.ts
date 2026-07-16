@@ -37,7 +37,7 @@ function pick(block: string, className: string): string | undefined {
  * searching for the AAA games we track usually returns only fuzzy noise
  * ("Rust" → Rustler, Rusty Rabbit) that the relevance rules drop.
  */
-export async function scrapeZakaZaka({ title, dlcNames }: ScrapeContext): Promise<ScrapedOffer[]> {
+export async function scrapeZakaZaka({ title, dlcNames, otherGameTitles }: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(
@@ -58,7 +58,7 @@ export async function scrapeZakaZaka({ title, dlcNames }: ScrapeContext): Promis
 
       // Belt and braces — the URL already filters to Steam activation.
       if (!block.includes('<span class="steam">')) continue;
-      if (!isSteamListing(name) || !isRelevant(name, title, dlcNames)) continue;
+      if (!isSteamListing(name) || !isRelevant(name, title, dlcNames, otherGameTitles)) continue;
 
       const price = parsePrice(pick(block, 'game-block-price'));
       if (price == null) continue;

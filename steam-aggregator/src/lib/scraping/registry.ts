@@ -27,6 +27,13 @@ export interface ScrapeContext {
   steamAppId: number;
   /** Steam's DLC names for this game (`Game.dlcNames`). */
   dlcNames: string[];
+  /**
+   * Titles of the other games we track, so a listing bundling this game with
+   * another can be spotted (see `namesRivalGame`). Only tracked games can be
+   * recognised as the "other" game, which is enough — those are the ones whose
+   * ranking a two-game bundle would distort.
+   */
+  otherGameTitles: string[];
 }
 
 export type ScrapeFn = (ctx: ScrapeContext) => Promise<ScrapedOffer[]>;

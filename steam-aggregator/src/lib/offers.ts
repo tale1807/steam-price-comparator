@@ -124,7 +124,8 @@ export async function recordPriceHistory(gameId: string): Promise<void> {
 export async function pruneMisclassifiedHistory(
   gameId: string,
   gameTitle: string,
-  dlcNames: string[]
+  dlcNames: string[],
+  otherGameTitles: string[] = []
 ): Promise<number> {
   const rows = await prisma.priceHistory.findMany({
     where: { gameId },
@@ -132,7 +133,11 @@ export async function pruneMisclassifiedHistory(
   });
 
   const doomed = rows
-    .filter((r) => r.offer.title != null && !isRelevant(r.offer.title, gameTitle, dlcNames))
+    .filter(
+      (r) =>
+        r.offer.title != null &&
+        !isRelevant(r.offer.title, gameTitle, dlcNames, otherGameTitles)
+    )
     .map((r) => r.id);
   if (doomed.length === 0) return 0;
 

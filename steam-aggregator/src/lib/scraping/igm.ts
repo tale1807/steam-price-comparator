@@ -129,7 +129,7 @@ function ruPrice(delivery: IgmDelivery | null | undefined): number | null {
  * Their search is loose: `?search=portal 2` also returns Fatal Frame 2 and IL-2
  * (matching just the "2"), so the shared relevance rules do the real filtering.
  */
-export async function scrapeIgm({ title, dlcNames }: ScrapeContext): Promise<ScrapedOffer[]> {
+export async function scrapeIgm({ title, dlcNames, otherGameTitles }: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
     const res = await fetch(`https://igm.gg/catalog?search=${encodeURIComponent(title)}`, {
@@ -143,7 +143,7 @@ export async function scrapeIgm({ title, dlcNames }: ScrapeContext): Promise<Scr
       // ("Cyberpunk 2077: Phantom Liberty" → type: "dlc"), which is better than
       // inferring it from the title.
       if (!name || !card.slug || card.type !== 'game') continue;
-      if (!isSteamListing(name) || !isRelevant(name, title, dlcNames)) continue;
+      if (!isSteamListing(name) || !isRelevant(name, title, dlcNames, otherGameTitles)) continue;
 
       const url = `https://igm.gg/game/${card.slug}`;
       const region = classifyRegion(name);
