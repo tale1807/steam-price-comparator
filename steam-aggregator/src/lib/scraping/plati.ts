@@ -30,6 +30,7 @@ async function fetchPlatiItems(query: string): Promise<any[]> {
 export async function scrapePlati({
   title: searchQuery,
   dlcNames,
+  otherGameTitles,
 }: ScrapeContext): Promise<ScrapedOffer[]> {
   const byType: Record<string, ScrapedOffer[]> = { KEY: [], GIFT: [], ACCOUNT: [] };
 
@@ -46,7 +47,7 @@ export async function scrapePlati({
 
       if (!item.url || seen.has(item.url)) continue;
       if (!isSteamListingWithDescription(rawTitle, item.description)) continue; // Steam PC only
-      if (!isRelevant(rawTitle, searchQuery, dlcNames)) continue; // right game, not DLC/currency/wrong sequel
+      if (!isRelevant(rawTitle, searchQuery, dlcNames, otherGameTitles)) continue; // right game, not DLC/currency/wrong sequel
 
       const currentPrice = item.price_rur;
       if (!currentPrice) continue;

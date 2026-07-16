@@ -12,7 +12,8 @@ import {
 async function updateOffersForGame(
   game: any,
   storesByName: Map<string, { id: string }>,
-  rates: Awaited<ReturnType<typeof getRubRates>>
+  rates: Awaited<ReturnType<typeof getRubRates>>,
+  otherGameTitles: string[]
 ) {
   console.log(`\nSyncing prices for: ${game.title}`);
 
@@ -33,6 +34,7 @@ async function updateOffersForGame(
         title: game.title,
         steamAppId: game.steamAppId,
         dlcNames: parseDlcNames(game.dlcNames),
+        otherGameTitles,
       });
     } catch (error) {
       // Leave this store's existing offers alone: a failed scrape says nothing
@@ -86,13 +88,17 @@ export async function syncAllPrices() {
 
   const rates = await getRubRates();
   const games = await prisma.game.findMany();
+  const allTitles = games.map((g) => g.title);
   console.log(`Syncing offers for ${games.length} games across live stores...`);
   for (const game of games) {
-    await updateOffersForGame(game, storesByName, rates);
+    // Every other game's title, for the two-game-bundle check (`namesRivalGame`).
+    const otherGameTitles = allTitles.filter((t) => t !== game.title);
+    await updateOffersForGame(game, storesByName, rates, otherGameTitles);
     const dropped = await pruneMisclassifiedHistory(
       game.id,
       game.title,
-      parseDlcNames(game.dlcNames)
+      parseDlcNames(game.dlcNames),
+      otherGameTitles
     );
     if (dropped > 0) console.log(`   ${dropped} snapshot(s) of listings that were never the game.`);
     await recordPriceHistory(game.id);

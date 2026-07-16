@@ -322,6 +322,38 @@ const namedDlc: [string, string, string[], boolean][] = [
   ['✅ARMA 3 | Ultimate Edition (+11 DLC) | ALL DLC (Steam Key)', 'Arma 3', armaDlc, true],
 ];
 
+// ── Two whole games bundled into one listing ────────────────────────────────
+// Both games are real, so every other rule waves them through, but the price is
+// for the pair — priced against one game's Steam page it looks like a deep
+// discount and heads the ranking. The catalog of other titles is the only
+// dictionary that tells a second game from "+MAIL"/"+BONUS" boilerplate.
+const CATALOG = [
+  'ELDEN RING', 'Black Myth: Wukong', 'God of War', 'Human: Fall Flat',
+  'Counter-Strike: Source', 'Silent Hill 2', 'Left 4 Dead 2', 'Elden Ring',
+  'Baldur\'s Gate 3', 'Portal', 'Portal 2',
+];
+const multiGame: [string, string, string[], boolean][] = [
+  // Genuine two-game bundles — reject.
+  ['👑 BALDUR\'S GATE 3 🎀 +ELDEN RING💠AUTO STEAM GUARD💠', "Baldur's Gate 3", CATALOG, false],
+  ['Garry\'s Mod +Human: Fall Flat (Region Free)(GLOBAL)🌍', "Garry's Mod", CATALOG, false],
+  ['Marvel’s Spider-Man Remastered + GOD OF WAR | STEAM 🕷', 'Marvel’s Spider-Man Remastered', CATALOG, false],
+  ['BLACK MYTH WUKONG + ELDEN RING 🟢STEAM - NO QUEUE', 'Black Myth: Wukong', CATALOG, false],
+  ['Shared account BLACK MYTH:WUKONG + ELDEN RING (ALL DLC)', 'ELDEN RING', CATALOG, false],
+
+  // A franchise sibling's fuller name is not a second game: "Counter-Strike:
+  // Source" merely contains "Counter-Strike", so the listing names one game.
+  ['Counter-Strike: Source | Steam Gift | Автодоставка', 'Counter-Strike', CATALOG, true],
+  // An edition named after a crossover is not a bundle of that other game.
+  ['Dead by Daylight - Silent Hill Edition', 'Dead by Daylight', CATALOG, true],
+  // Bonuses and regions after a "+" are not a second game.
+  ['Baldur\'s Gate 3 + SELECT REGION · STEAM RU · AUTO', "Baldur's Gate 3", CATALOG, true],
+  ['Among Us (Steam Key) RU-CIS-WORLDWIDE + GIFT', 'Among Us', CATALOG, true],
+  // The base game plus its own DLC (same franchise) is still the game.
+  ['Portal 1 + Portal 2 / Steam', 'Portal 2', CATALOG, true],
+  // Without the catalog the rule can't fire — the game still passes.
+  ['👑 BALDUR\'S GATE 3 🎀 +ELDEN RING💠', "Baldur's Gate 3", [], true],
+];
+
 // ── GGSel's own category (its `search_title`) ───────────────────────────────
 // Real values from the API. The category and the listing title disagree, and
 // the category is right: GGSel files "Left 4 Dead 2 | Steam | Global" — a title
@@ -430,6 +462,10 @@ console.log('named DLC via Steam list…');
 for (const [listing, game, dlc, want] of namedDlc) {
   check('isRelevant+dlc', isRelevant(listing, game, dlc), want, `[${game}] ${listing}`);
 }
+console.log('two-game bundles…');
+for (const [listing, game, others, want] of multiGame) {
+  check('isRelevant+catalog', isRelevant(listing, game, [], others), want, `[${game}] ${listing}`);
+}
 console.log('type from title…');
 for (const [listing, want] of types) {
   check('classifyType', classifyType(listing), want, listing);
@@ -446,6 +482,7 @@ for (const [title, desc, want] of platforms) {
 const total =
   relevance.length +
   namedDlc.length +
+  multiGame.length +
   types.length +
   descriptions.length +
   platforms.length +

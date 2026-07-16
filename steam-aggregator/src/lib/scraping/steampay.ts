@@ -12,6 +12,7 @@ const UA =
 export async function scrapeSteampay({
   title: searchQuery,
   dlcNames,
+  otherGameTitles,
 }: ScrapeContext): Promise<ScrapedOffer[]> {
   const results: ScrapedOffer[] = [];
   try {
@@ -26,7 +27,7 @@ export async function scrapeSteampay({
       if ((p.activation || '').toUpperCase() !== 'STEAM') continue;
       if (String(p.is_available).toLowerCase() !== 'true') continue;
       if (!p.url) continue;
-      if (!isSteamListing(title) || !isRelevant(title, searchQuery, dlcNames)) continue;
+      if (!isSteamListing(title) || !isRelevant(title, searchQuery, dlcNames, otherGameTitles)) continue;
 
       const price = parseFloat(p.prices?.rub);
       if (!price || Number.isNaN(price)) continue;

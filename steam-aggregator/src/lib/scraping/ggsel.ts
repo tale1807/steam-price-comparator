@@ -56,6 +56,7 @@ export function readCategory(searchTitle: string | undefined): Category {
 export async function scrapeGgsel({
   title: searchQuery,
   dlcNames,
+  otherGameTitles,
 }: ScrapeContext): Promise<ScrapedOffer[]> {
   const byType: Record<string, ScrapedOffer[]> = { KEY: [], GIFT: [], ACCOUNT: [] };
   try {
@@ -90,7 +91,7 @@ export async function scrapeGgsel({
       if (category?.type === 'REJECT') continue;
       // Category didn't confirm Steam, so fall back to reading the title.
       if (!category?.steam && !isSteamListing(title)) continue;
-      if (!isRelevant(title, searchQuery, dlcNames)) continue;
+      if (!isRelevant(title, searchQuery, dlcNames, otherGameTitles)) continue;
 
       const price = Number(it.price_wmr);
       if (!price || Number.isNaN(price)) continue;
