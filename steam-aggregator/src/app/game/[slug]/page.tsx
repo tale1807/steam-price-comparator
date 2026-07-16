@@ -9,7 +9,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getRegion, type Region } from "@/lib/region";
 import { fetchSteamRegionalPrice } from "@/lib/scraping/steam";
 import { getRubRates, formatPrice, type Rates, type Currency } from "@/lib/currency";
-import { getPriceStats, type PriceStats } from "@/lib/price-history";
+import { getPriceStats, combineStats, type PriceStats } from "@/lib/price-history";
 import { describeAge } from "@/lib/freshness";
 import { Sparkline } from "@/app/components/sparkline";
 import { getStoreCatalog, isStoreLive } from "@/lib/stores";
@@ -45,11 +45,17 @@ type OfferWithStore = {
 
 // Prices are only ever compared within a section: a rental is temporary access
 // to someone else's account, so it isn't the same purchase as a key you keep.
+//
+// Keys and gifts share a section. To a buyer they're the same product — you end
+// up owning the game either way — and the key-vs-gift distinction is unreliable
+// to read off a title anyway ("+ GIFT" usually means a bonus thrown in with a
+// key, not a gift delivery). Pooling them ranks every "you own it" listing by
+// price together; the `type` is still stored and the listing title still says
+// which it is. Accounts stay apart: that's rented access you can lose.
 /** Section order is fixed; the words come from the reader's language. */
 const SECTIONS = (m: Messages) => [
-  { type: "KEY", label: m.game.sections.keys, blurb: m.game.sections.keysBlurb },
-  { type: "GIFT", label: m.game.sections.gifts, blurb: m.game.sections.giftsBlurb },
-  { type: "ACCOUNT", label: m.game.sections.accounts, blurb: m.game.sections.accountsBlurb },
+  { types: ["KEY", "GIFT"], label: m.game.sections.keysGifts, blurb: m.game.sections.keysGiftsBlurb },
+  { types: ["ACCOUNT"], label: m.game.sections.accounts, blurb: m.game.sections.accountsBlurb },
 ];
 
 /**
@@ -246,8 +252,8 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
   // best price, it's not a Russian price at all. Listings that say nothing are
   // kept: see `regionCovers`.
   const available = offers.filter((o) => regionCovers(o.region, region.code));
-  const byType = (type: string) =>
-    available.filter((o) => o.type === type) as OfferWithStore[];
+  const bySection = (types: string[]) =>
+    available.filter((o) => types.includes(o.type)) as OfferWithStore[];
   const hiddenByRegion = offers.length - available.length;
 
   // Offers are cached for hours, so say when we last looked rather than letting
@@ -271,13 +277,13 @@ async function OffersPanel({ game, region }: { game: Game; region: Region }) {
       )}
       {SECTIONS(m).map((s) => (
         <OfferSection
-          key={s.type}
+          key={s.types.join("+")}
           label={s.label}
           blurb={s.blurb}
-          offers={byType(s.type)}
+          offers={bySection(s.types)}
           currency={region.currency}
           rates={rates}
-          stats={stats.get(s.type)}
+          stats={combineStats(s.types.map((t) => stats.get(t)))}
           m={m}
         />
       ))}
